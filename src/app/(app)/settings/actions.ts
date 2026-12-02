@@ -149,11 +149,16 @@ export async function revokeInvitation(invitationId: string) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
-  const adminClient = createAdminClient()
-  const { error } = await adminClient
+  // Deleted with the caller's own session: row-level security lets only an
+  // administrator delete an invitation, so no separate role check can be skipped.
+  const { data: removed, error } = await supabase
     .from('invitations')
     .delete()
     .eq('id', invitationId)
+    .select('id')
+  if (!error && (removed ?? []).length === 0) {
+    return { success: false, error: 'Admin only' }
+  }
 
   if (error) {
     return { success: false, error: error.message }

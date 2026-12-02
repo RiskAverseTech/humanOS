@@ -80,6 +80,12 @@ From 0.1.1 to 0.1.2: apply `00035_profile_role_guard.sql`. It stops members from
 changing their own role and needs no other step. Then review the `role` column of
 `public.profiles` for any administrator you did not appoint.
 
+From 0.1.2 to 0.1.3: apply `00036_private_activity_owner_guard_message_roles.sql`,
+then deploy the new code. The two go together: after the migration, the chat route
+must be the 0.1.3 one or assistant replies are not saved. The migration limits the
+activity feed to what each member can open, stops shared items from being taken over,
+and lets members insert only their own chat messages.
+
 To check migrations and access rules locally, run `supabase/tests/run.sh`. It applies
 every migration to a throwaway PostgreSQL cluster and runs the tests (needs `initdb`,
 `pg_ctl` and `psql`). It does not replace testing against a real Supabase project.

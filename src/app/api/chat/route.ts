@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getAnthropicClient, getOpenAIClient, getXAIClient } from '@/lib/ai/client'
 import { getSystemPrompt, getModelById, getDefaultModelId, CLAUDE_CHAT_MODEL_ID } from '@/lib/ai/prompts'
 import type { UserRole } from '@/lib/supabase/types'
@@ -101,6 +102,11 @@ export async function POST(request: Request) {
       return new Response('Thread not found', { status: 404 })
     }
 
+    // Members may insert only their own user messages (migration 00036), so the assistant's
+    // replies are written with the service role. The thread was just read with the member's own
+    // session, which is what establishes that they may post in it.
+    const assistantWriter = createAdminClient()
+
     // Save the user's message with sender_id
     await supabase.from('chat_messages').insert({
       thread_id: threadId,
@@ -161,7 +167,7 @@ export async function POST(request: Request) {
 
           // Save the full assistant response
           if (fullResponse.trim().length > 0) {
-            await supabase.from('chat_messages').insert({
+            await assistantWriter.from('chat_messages').insert({
               thread_id: threadId,
               role: 'assistant',
               content: fullResponse,
