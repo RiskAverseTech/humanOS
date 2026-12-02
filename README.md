@@ -76,6 +76,14 @@ Upgrading an existing install: apply 00032 on its own, insert the row above with
 your current administrator's address, and keep authentication closed in between.
 Roles already granted are not changed by this migration.
 
+From 0.1.1 to 0.1.2: apply `00035_profile_role_guard.sql`. It stops members from
+changing their own role and needs no other step. Then review the `role` column of
+`public.profiles` for any administrator you did not appoint.
+
+To check migrations and access rules locally, run `supabase/tests/run.sh`. It applies
+every migration to a throwaway PostgreSQL cluster and runs the tests (needs `initdb`,
+`pg_ctl` and `psql`). It does not replace testing against a real Supabase project.
+
 6. Start the dev server
 
 ```bash

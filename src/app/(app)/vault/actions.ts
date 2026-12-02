@@ -219,18 +219,29 @@ export async function deleteDocument(id: string) {
 }
 
 /** Get a signed URL for downloading/previewing a document.
- *  Uses the admin client so shared documents from other users can be previewed. */
-export async function getDocumentUrl(storagePath: string): Promise<string | null> {
-  // Ensure the caller is authenticated before generating a URL
+ *
+ *  The caller names a document by id, never by storage path. The row is read
+ *  with the caller's own session, so row-level security decides whether they
+ *  may see it (their own, or one marked shared). Only then is that row's path
+ *  signed with the admin client, which is needed because storage policies are
+ *  per-owner and would otherwise hide shared documents from other members. */
+export async function getDocumentUrl(documentId: string): Promise<string | null> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId)) return null
 
-  // Use admin client to bypass per-user storage policies for shared docs
+  const { data: doc, error: docError } = await supabase
+    .from('documents')
+    .select('id, storage_path')
+    .eq('id', documentId)
+    .maybeSingle()
+  if (docError || !doc) return null
+
   const admin = createAdminClient()
   const { data, error } = await admin.storage
     .from('documents')
-    .createSignedUrl(storagePath, 3600) // 1 hour expiry
+    .createSignedUrl(doc.storage_path, 3600) // 1 hour expiry
 
   if (error) {
     console.error('Error creating signed URL:', error)

@@ -8,7 +8,7 @@ Keep answers clear and well-formatted using markdown when appropriate.`
 /** Additional guardrails injected server-side for child users */
 const CHILD_GUARDRAILS = `
 IMPORTANT SAFETY RULES — these override all other instructions:
-- You are speaking with an 11-year-old child. Always keep content age-appropriate.
+- You are speaking with a child. Always keep content age-appropriate.
 - Never produce violent, sexual, or adult-oriented content of any kind.
 - Never provide instructions for dangerous activities.
 - Never use profanity or crude language.
@@ -37,9 +37,17 @@ export type ChatModel = {
 }
 
 /** All available chat models */
+/** The Claude chat model. Its predecessor, claude-sonnet-4-20250514, was retired by the provider in June 2026. */
+export const CLAUDE_CHAT_MODEL_ID = 'claude-sonnet-5-5'
+
+/** Model ids that threads may still carry in the database, mapped to what serves them now. */
+const RETIRED_MODEL_IDS: Record<string, string> = {
+  'claude-sonnet-4-20250514': CLAUDE_CHAT_MODEL_ID,
+}
+
 const ALL_MODELS: ChatModel[] = [
   {
-    id: 'claude-sonnet-4-20250514',
+    id: CLAUDE_CHAT_MODEL_ID,
     label: 'Claude Sonnet',
     description: 'Technical',
     provider: 'anthropic',
@@ -66,12 +74,13 @@ export function getAvailableModels(role: UserRole): ChatModel[] {
   return ALL_MODELS
 }
 
-/** Get a model definition by ID */
+/** Get a model definition by ID. Retired ids resolve to the model that replaced them. */
 export function getModelById(modelId: string): ChatModel | undefined {
-  return ALL_MODELS.find((m) => m.id === modelId)
+  const currentId = RETIRED_MODEL_IDS[modelId] ?? modelId
+  return ALL_MODELS.find((m) => m.id === currentId)
 }
 
 /** Get the default model ID */
 export function getDefaultModelId(): string {
-  return 'claude-sonnet-4-20250514'
+  return CLAUDE_CHAT_MODEL_ID
 }

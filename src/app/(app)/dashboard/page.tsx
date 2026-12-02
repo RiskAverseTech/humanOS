@@ -247,6 +247,8 @@ function estimatePlatformCosts(input: BillingInput) {
       output: pricingRow?.billing_anthropic_sonnet_output_per_mtok ?? 15,
     },
   }
+  // Threads started on the current Claude model use the same administrator-set rate.
+  CHAT_PRICES_PER_MTOK['claude-sonnet-5-5'] = CHAT_PRICES_PER_MTOK['claude-sonnet-4-20250514']
 
   // Image rows do not store exact size/quality, so these are conservative per-image estimates.
   const IMAGE_ESTIMATE_PER_IMAGE: Record<string, number> = {

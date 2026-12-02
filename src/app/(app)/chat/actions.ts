@@ -1,5 +1,6 @@
 'use server'
 
+import { CLAUDE_CHAT_MODEL_ID } from '@/lib/ai/prompts'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { logActivityEvent } from '@/lib/activity/events'
@@ -117,7 +118,7 @@ export async function createThread(input?: {
     .insert({
       owner_id: user.id,
       title: input?.title ?? 'New Chat',
-      model: input?.model ?? 'claude-sonnet-4-20250514',
+      model: input?.model ?? CLAUDE_CHAT_MODEL_ID,
       is_shared: input?.is_shared ?? true,
     })
     .select('id')

@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAnthropicClient, getOpenAIClient, getXAIClient } from '@/lib/ai/client'
-import { getSystemPrompt, getModelById, getDefaultModelId } from '@/lib/ai/prompts'
+import { getSystemPrompt, getModelById, getDefaultModelId, CLAUDE_CHAT_MODEL_ID } from '@/lib/ai/prompts'
 import type { UserRole } from '@/lib/supabase/types'
 import { logActivityEvent } from '@/lib/activity/events'
 
@@ -59,13 +59,15 @@ export async function POST(request: Request) {
     // Resolve model — child is forced to Claude Sonnet
     let modelId = requestedModel || getDefaultModelId()
     if (role === 'child') {
-      modelId = 'claude-sonnet-4-20250514'
+      modelId = CLAUDE_CHAT_MODEL_ID
     }
 
     const modelDef = getModelById(modelId)
     if (!modelDef) {
       return new Response(`Unknown model: ${modelId}`, { status: 400 })
     }
+    // Threads can still carry a retired model id; from here on use the one that serves it now.
+    modelId = modelDef.id
 
     if (modelDef.provider === 'anthropic' && !process.env.ANTHROPIC_API_KEY) {
       return new Response(
@@ -201,22 +203,33 @@ async function streamAnthropic(
 ) {
   const anthropic = getAnthropicClient()
 
+  // The model thinks before answering and that counts against max_tokens, so leave room for both.
   const stream = anthropic.messages.stream({
     model,
-    max_tokens: 4096,
+    max_tokens: 16000,
     system: systemPrompt,
     messages,
   })
 
+  let sentText = false
   for await (const event of stream) {
     if (
       event.type === 'content_block_delta' &&
       event.delta.type === 'text_delta'
     ) {
       const text = event.delta.text
+      sentText = true
       onText(text)
       controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`))
     }
+  }
+
+  // A declined request ends normally with stop_reason "refusal" and may carry no text at all.
+  const finalMessage = await stream.finalMessage()
+  if (finalMessage.stop_reason === 'refusal' && !sentText) {
+    const text = "I can't help with that request."
+    onText(text)
+    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`))
   }
 }
 

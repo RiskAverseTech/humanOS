@@ -20,12 +20,12 @@ export function DocumentPreview({ document, ownerName, onClose, onPrev, onNext, 
 
   useEffect(() => {
     async function loadUrl() {
-      const signedUrl = await getDocumentUrl(document.storage_path)
+      const signedUrl = await getDocumentUrl(document.id)
       setUrl(signedUrl)
       setLoading(false)
     }
     loadUrl()
-  }, [document.storage_path])
+  }, [document.id])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
