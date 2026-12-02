@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getAnthropicClient, getOpenAIClient, getXAIClient } from '@/lib/ai/client'
 import { getSystemPrompt, getModelById, getDefaultModelId, getAvailableModels, type ChildPolicy } from '@/lib/ai/prompts'
 import type { UserRole } from '@/lib/supabase/types'
@@ -305,6 +306,11 @@ export async function POST(request: Request) {
       return new Response('Thread not found', { status: 404 })
     }
 
+    // Members may insert only their own user messages (migration 00036), so the assistant's
+    // replies are written with the service role. The thread was just read with the member's own
+    // session, which is what establishes that they may post in it.
+    const assistantWriter = createAdminClient()
+
     const { data: latestBeforeInsert } = await supabase
       .from('chat_messages')
       .select('created_at')
@@ -392,7 +398,7 @@ export async function POST(request: Request) {
     if (isWhoAmIPrompt(rawMessage) && !imageStoragePath) {
       const assistantContent = `You're ${speakerName}.`
 
-      const { error: assistantInsertError } = await supabase
+      const { error: assistantInsertError } = await assistantWriter
         .from('chat_messages')
         .insert({
           thread_id: threadId,
@@ -506,7 +512,7 @@ export async function POST(request: Request) {
       }
 
       const assistantContent = `Generated with Grok Vision: ${inChatImagePrompt}`
-      const { error: assistantInsertError } = await supabase
+      const { error: assistantInsertError } = await assistantWriter
         .from('chat_messages')
         .insert({
           thread_id: threadId,
@@ -756,7 +762,7 @@ RE-ENGAGEMENT RULE:
               prompt: rawMessage,
               previousAssistantContent: latestAssistantBeforeInsert?.content ?? null,
             })
-            const { error: assistantInsertError } = await supabase.from('chat_messages').insert({
+            const { error: assistantInsertError } = await assistantWriter.from('chat_messages').insert({
               thread_id: threadId,
               role: 'assistant',
               content: fullResponse,
@@ -771,7 +777,7 @@ RE-ENGAGEMENT RULE:
           const errMsg = error instanceof Error ? error.message : 'Stream error'
           console.error('Chat stream error:', errMsg)
           const safeMsg = 'Sorry, something went wrong while generating that response.'
-          const { error: persistError } = await supabase.from('chat_messages').insert({
+          const { error: persistError } = await assistantWriter.from('chat_messages').insert({
             thread_id: threadId,
             role: 'assistant',
             content: safeMsg,

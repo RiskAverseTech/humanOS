@@ -4,9 +4,9 @@ An open-source, invite-only community workspace built with Next.js and Supabase.
 
 ## Release Status
 
-This is a release candidate (2.0.0-rc.1). Use it with a test Supabase project, not
+This is a release candidate (2.0.0-rc.2). Use it with a test Supabase project, not
 with data you need to keep: the migration files new in version 2 (00015-00031,
-00033 and 00034) may still change before 2.0.0. The stable release is 0.1.2 on the `main` branch. Version 2 is not a
+00033 and 00034) may still change before 2.0.0. The stable release is 0.1.3 on the `main` branch. Version 2 is not a
 security-certified production release. See [CHANGES.md](CHANGES.md) for what
 changed since 0.1.x. The administrator is
 configured through `private.installation_settings` (migration 00032); no
@@ -47,9 +47,9 @@ existing tracked migration workflow. Stop on the first error. Do not create an
 `exec_sql` RPC endpoint; the old helper that assumed one has been removed.
 
 For an existing 0.1.x installation, back up the database and apply only
-00015-00035 after its existing 00001-00014. An installation on 0.1.1 has already
-applied 00032, and one on 0.1.2 has also applied 00035: skip the ones you have and
-apply the rest in numeric order. Never replay the
+00015-00036 after its existing 00001-00014. Releases 0.1.1, 0.1.2 and 0.1.3 each
+shipped one of these early (00032, 00035, 00036): skip the ones you have and apply
+the rest in numeric order. Never replay the
 initial schema over a live database.
 
 Keep authentication unavailable until every migration and bootstrap step is
@@ -99,6 +99,7 @@ fallback, not a substitute for testing Realtime configuration.
 | 00033 | Nonrecursive channel access, attachment permissions, profile-role protection |
 | 00034 | Profile background colour, atomic archive-source removal, child-role defaults, Claude price defaults |
 | 00035 | Profile role guard on its own (released in 0.1.2; repeats part of 00033 safely) |
+| 00036 | Activity feed limited to what each member can open; shared items cannot be taken over; members insert only their own user messages (released in 0.1.3) |
 
 The exact ordered files are in [CHANGES.md](CHANGES.md). No migration ships member
 records or archive data; bucket definitions and generic defaults are configuration.
@@ -140,7 +141,11 @@ before enabling accounts for minors or widening access. Direct database image-wr
 policies remain narrower than the service-role media API.
 
 This is a single-community app, not tenant-isolated SaaS. Shared notes, shared AI
-threads, and generated media are visible to community members. Channel allowlists
+threads, and generated media are visible to community members. The activity feed
+shows a member only events about items they can open themselves; before migration
+00036 it showed every member the titles of private items too. Any member can edit
+or delete a shared item, but only its owner can change who owns it or whether it is
+shared. Channel allowlists
 do not make a separately shared gallery item private. Rate limits are process-local;
 production abuse protection needs a distributed limiter or gateway. CSP still
 permits inline/eval scripts and remote media. Review server-side URL fetching,

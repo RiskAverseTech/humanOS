@@ -70,8 +70,9 @@ What changed since the 0.1.x releases. Upgrade steps are in the README under Dat
 - `00033_public_release_access_controls.sql`: nonrecursive channel authorization, qualified attachment lookup, and protection against profile self-promotion.
 - `00034_profile_background_archive_cleanup_child_policy.sql`: profile background colour columns, `delete_archive_source()` for atomic administrator-only removal, child-role default switches in `app_settings`, and Claude price-estimate defaults.
 - `00035_profile_role_guard.sql`: released in 0.1.2. The profile role guard on its own, for installations that have not applied 00033. Applying both is safe.
+- `00036_private_activity_owner_guard_message_roles.sql`: released in 0.1.3. Activity events are readable only by their author and by members who can open the item they refer to; ownership and sharing of notes, documents, to-do lists and AI threads are guarded; members can insert only their own user messages.
 
-No applied migration is renumbered. An installation on 0.1.1 applies 00015-00031, then 00033-00035. One on 0.1.2 has 00035 already and applies 00015-00031, then 00033-00034.
+No applied migration is renumbered. Releases 0.1.1, 0.1.2 and 0.1.3 shipped 00032, 00035 and 00036 early; an installation coming from one of them applies the files it does not have, in numeric order.
 
 ## Environment Variables
 
@@ -89,11 +90,15 @@ No applied migration is renumbered. An installation on 0.1.1 applies 00015-00031
 - `supabase/tests/run.sh` applies every migration to a throwaway PostgreSQL cluster and runs the access tests; `fixture.sql` is the minimal stand-in for the Supabase auth and storage schemas. It checks the SQL and the policies, not a real Supabase project.
 - Added clean/build guard and a `typecheck` script; npm commands match the committed npm lockfile.
 - README and CONTRIBUTING document migration order, admin bootstrap, OTP templates, PWA installation, and isolated test setup.
-- Rollback-only synthetic SQL tests cover invite-only signup, channel/media permissions, profile-role protection, archive-source removal, and the child-role settings.
+- Rollback-only synthetic SQL tests cover invite-only signup, channel/media permissions, profile-role protection, archive-source removal, the child-role settings, activity-feed visibility, ownership of shared items, and chat message roles.
 
 ## Security And Permissions
 
 - A member cannot change their own role (migration 00033, and 00035 from release 0.1.2). Before that guard the own-profile update policy did not limit the `role` column, so any signed-in member could make themselves an administrator by writing to the database directly.
+- The activity feed no longer leaks private items. Every action is logged with the item's title, a file name, or the first words of a message, and that log was readable by every member, including for private notes, private AI threads and restricted channels. From migration 00036 an event is visible to its author and to members who can open the item, judged by the item's own access rules.
+- A shared note, document, to-do list or AI thread can no longer be taken over. A member could set themselves as owner and make the item private in one update; ownership now never changes from a member's session, and only the owner or an administrator changes sharing.
+- Members can insert only their own user messages into an AI thread. Assistant replies are written by the server. A member could previously insert a message marked as the assistant's, or as another member's, which let them plant words in the model's own history.
+- Revoking an invitation requires an administrator; the action previously checked only that someone was signed in.
 - Vault documents are signed and previewed by document id under row-level security. The earlier helper signed any caller-supplied storage path for any signed-in member.
 - Link previews are fetched through a guarded client that refuses private addresses (including after redirects and DNS rebinding) and bounds size and time; archive previews keep their host allowlist on every redirect hop.
 - Requests for email login codes cannot create users; invites and verified codes still control access.
