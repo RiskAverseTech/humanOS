@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { UserRole } from '@/lib/supabase/types'
+import { buildRateLimitHeaders, checkRateLimit, getClientIp } from '@/lib/security/rate-limit'
 
 /**
  * POST /api/invite
@@ -22,6 +23,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const ip = getClientIp(request)
+    const rl = checkRateLimit({
+      key: `invite-create:${user.id}:${ip}`,
+      limit: 12,
+      windowMs: 60_000,
+    })
+    if (!rl.ok) {
+      return NextResponse.json(
+        { error: 'Too many invite attempts. Please try again shortly.' },
+        { status: 429, headers: buildRateLimitHeaders(rl) }
+      )
+    }
+
     const { data: profile } = await supabase
       .from('profiles')
       .select('role')
@@ -36,11 +50,11 @@ export async function POST(request: Request) {
     const { email, role } = body as { email: string; role: UserRole }
 
     if (!email || !role) {
-      return NextResponse.json({ error: 'Email and role are required' }, { status: 400 })
+      return NextResponse.json({ error: 'Email and role are required' }, { status: 400, headers: buildRateLimitHeaders(rl) })
     }
 
     if (!['partner', 'child'].includes(role)) {
-      return NextResponse.json({ error: 'Invalid role. Must be partner or child.' }, { status: 400 })
+      return NextResponse.json({ error: 'Invalid role. Must be partner or child.' }, { status: 400, headers: buildRateLimitHeaders(rl) })
     }
 
     // Use admin client for invitation operations (bypasses RLS cleanly)
@@ -62,10 +76,11 @@ export async function POST(request: Request) {
       if (inviteError.code === '23505') {
         return NextResponse.json(
           { error: 'This email has already been invited.' },
-          { status: 409 }
+          { status: 409, headers: buildRateLimitHeaders(rl) }
         )
       }
-      return NextResponse.json({ error: inviteError.message }, { status: 500 })
+      console.error('Invite insert error:', inviteError)
+      return NextResponse.json({ error: 'Could not create invite right now. Please try again.' }, { status: 500, headers: buildRateLimitHeaders(rl) })
     }
 
     // Send an invite email via Supabase Auth
@@ -85,6 +100,8 @@ export async function POST(request: Request) {
       success: true,
       inviteUrl,
       emailSent: !authError,
+    }, {
+      headers: buildRateLimitHeaders(rl),
     })
   } catch (error) {
     console.error('Invite error:', error)

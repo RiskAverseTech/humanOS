@@ -41,10 +41,6 @@ export function getOpenAIClient(): OpenAI {
   return _openai
 }
 
-/**
- * Get a singleton xAI (Grok) client instance using the OpenAI-compatible API.
- * Only use server-side (API routes, server actions).
- */
 export function getXAIClient(): OpenAI {
   if (!_xai) {
     if (!process.env.XAI_API_KEY) {

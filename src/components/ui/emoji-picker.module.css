@@ -40,7 +40,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);
-  z-index: calc(var(--z-overlay) + 2);
+  z-index: calc(var(--z-modal) + 30);
   padding: var(--space-2);
 }
 
@@ -62,9 +62,53 @@
   padding: 0 var(--space-1) var(--space-2);
 }
 
+.search {
+  width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+  padding: 7px 9px;
+  font-size: 12px;
+  margin-bottom: var(--space-2);
+}
+
+.recentSection {
+  margin-bottom: var(--space-2);
+}
+
+.recentSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 6px;
+}
+
+.recentSectionTitle {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.recentSectionLink {
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.recentSectionGrid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
 .tabs {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin: 0 0 var(--space-2);
 }
@@ -75,10 +119,14 @@
   color: var(--color-text);
   border-radius: var(--radius-md);
   cursor: pointer;
-  min-height: 28px;
+  min-height: 36px;
   font-size: 14px;
   line-height: 1;
-  padding: 0;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .tab:hover {
@@ -88,6 +136,21 @@
 .tabActive {
   border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
   background: color-mix(in srgb, var(--color-primary-light) 65%, var(--color-surface));
+}
+
+.recentTab {
+  grid-column: span 3;
+}
+
+.tabLabel {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.tabText {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .title {
@@ -127,6 +190,20 @@
   background: var(--color-surface-hover);
 }
 
+.empty {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  padding: var(--space-2);
+}
+
+.datasetInfo {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  padding: var(--space-2);
+}
+
 .backdrop {
   position: fixed;
   inset: 0;
@@ -134,11 +211,19 @@
   border: none;
   padding: 0;
   margin: 0;
-  z-index: var(--z-overlay);
+  z-index: calc(var(--z-modal) + 20);
 }
 
 @media (max-width: 520px) {
+  .recentSectionGrid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
   .tabs {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recentTab {
+    grid-column: span 2;
   }
 }

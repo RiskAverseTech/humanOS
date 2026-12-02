@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { useProfile } from '@/components/providers/profile-provider'
 import { ThreadList } from '@/components/chat/thread-list'
 import { getAvailableModels, getDefaultModelId } from '@/lib/ai/prompts'
@@ -10,17 +10,40 @@ import styles from './chat-layout.module.css'
 
 type ChatLayoutProps = {
   threads: ThreadRow[]
+  archivedThreads?: ThreadRow[]
   threadOwnerNames: Record<string, string>
+  latestMessageAtByThreadId?: Record<string, string>
   rightSidebar?: React.ReactNode
   children: React.ReactNode
 }
 
-export function ChatLayout({ threads, threadOwnerNames, rightSidebar, children }: ChatLayoutProps) {
+export function ChatLayout({
+  threads,
+  archivedThreads = [],
+  threadOwnerNames,
+  latestMessageAtByThreadId,
+  rightSidebar,
+  children,
+}: ChatLayoutProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const profile = useProfile()
-  const models = getAvailableModels(profile.role)
-  const [selectedModel, setSelectedModel] = useState(getDefaultModelId())
+  const models = getAvailableModels(profile.role, profile)
+  const [selectedModel, setSelectedModel] = useState(getDefaultModelId(profile.role, profile))
   const [mobilePanel, setMobilePanel] = useState<'threads' | 'members' | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const pinnedThreads = useMemo(() => threads.filter((t) => !!t.pinned_at && !t.archived_at), [threads])
+  const regularThreads = useMemo(() => threads.filter((t) => !t.pinned_at && !t.archived_at), [threads])
+  const activeThreadTitle = useMemo(() => {
+    const match = pathname.match(/^\/chat\/([0-9a-f-]{36})$/i)
+    const id = match?.[1]
+    if (!id) return 'AI Chat'
+    return [...threads, ...archivedThreads].find((t) => t.id === id)?.title ?? 'AI Chat'
+  }, [pathname, threads, archivedThreads])
+
+  useEffect(() => {
+    setMobilePanel(null)
+  }, [pathname])
 
   async function handleNewChat() {
     const threadId = await createThread({
@@ -34,15 +57,31 @@ export function ChatLayout({ threads, threadOwnerNames, rightSidebar, children }
   return (
     <div className={`${styles.container} ${rightSidebar ? styles.containerWithRight : ''}`} data-full-width="human-chat">
       <div className={styles.mobileTopBar}>
-        <button type="button" className={styles.mobileTopBtn} onClick={() => setMobilePanel('threads')}>
-          Chats
+        <button
+          type="button"
+          className={styles.mobileTopBtn}
+          onClick={() => setMobilePanel('threads')}
+          title="Open AI chats"
+          aria-label="Open AI chats"
+        >
+          ←
         </button>
+        <div className={styles.mobileTopTitle} title={activeThreadTitle}>
+          💬 {activeThreadTitle}
+        </div>
         {rightSidebar && (
-          <button type="button" className={styles.mobileTopBtn} onClick={() => setMobilePanel('members')}>
-            Members
+          <button
+            type="button"
+            className={styles.mobileTopBtn}
+            onClick={() => setMobilePanel('members')}
+            title="Open members"
+            aria-label="Open members"
+          >
+            👥
           </button>
         )}
       </div>
+      <div className={styles.mobileTopSpacer} aria-hidden="true" />
 
       {mobilePanel && (
         <>
@@ -68,24 +107,57 @@ export function ChatLayout({ threads, threadOwnerNames, rightSidebar, children }
                       + New
                     </button>
                   </div>
-                  {models.length > 1 && (
-                    <div className={styles.modelPicker}>
-                      <label className={styles.modelLabel}>New chat model:</label>
-                      <select
-                        className={styles.modelSelect}
-                        value={selectedModel}
-                        onChange={(e) => setSelectedModel(e.target.value)}
-                      >
-                        {models.map((m) => (
-                          <option key={`mobile-${m.id}`} value={m.id}>
-                            {m.label} — {m.description}
-                          </option>
-                        ))}
-                      </select>
+                  <div className={styles.modelPicker}>
+                    <label className={styles.modelLabel}>New chat model:</label>
+                    <select
+                      className={styles.modelSelect}
+                      value={selectedModel}
+                      onChange={(e) => setSelectedModel(e.target.value)}
+                    >
+                      {models.map((m) => (
+                        <option key={`mobile-${m.id}`} value={m.id}>
+                          {m.label} — {m.description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div onClick={() => !showArchived && setMobilePanel(null)} className={styles.listBody}>
+                    {showArchived ? (
+                      <ThreadList
+                        threads={archivedThreads}
+                        archivedMode
+                        ownerNames={threadOwnerNames}
+                        latestMessageAtByThreadId={latestMessageAtByThreadId}
+                      />
+                    ) : (
+                      <div className={styles.threadSections}>
+                        {pinnedThreads.length > 0 && (
+                          <>
+                            <div className={styles.sectionDivider}>Pinned</div>
+                            <ThreadList
+                              threads={pinnedThreads}
+                              hideEmpty
+                              ownerNames={threadOwnerNames}
+                              latestMessageAtByThreadId={latestMessageAtByThreadId}
+                            />
+                          </>
+                        )}
+                        {regularThreads.length > 0 && pinnedThreads.length > 0 && (
+                          <div className={styles.sectionDivider}>Chats</div>
+                        )}
+                        <ThreadList
+                          threads={regularThreads}
+                          hideEmpty={pinnedThreads.length > 0}
+                          ownerNames={threadOwnerNames}
+                          latestMessageAtByThreadId={latestMessageAtByThreadId}
+                        />
+                      </div>
+                    )}
+                    <div className={styles.archiveFooter}>
+                      <button type="button" className={styles.archiveToggleBtn} onClick={() => setShowArchived((v) => !v)}>
+                        {showArchived ? 'Back to Active Chats' : `Archived Chats (${archivedThreads.length})`}
+                      </button>
                     </div>
-                  )}
-                  <div onClick={() => setMobilePanel(null)}>
-                    <ThreadList threads={threads} ownerNames={threadOwnerNames} />
                   </div>
                 </>
               ) : (
@@ -105,24 +177,59 @@ export function ChatLayout({ threads, threadOwnerNames, rightSidebar, children }
         </div>
 
         {/* Model selector */}
-        {models.length > 1 && (
-          <div className={styles.modelPicker}>
-            <label className={styles.modelLabel}>New chat model:</label>
-            <select
-              className={styles.modelSelect}
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} — {m.description}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <div className={styles.modelPicker}>
+          <label className={styles.modelLabel}>New chat model:</label>
+          <select
+            className={styles.modelSelect}
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+          >
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label} — {m.description}
+              </option>
+            ))}
+          </select>
+        </div>
 
-        <ThreadList threads={threads} ownerNames={threadOwnerNames} />
+        <div className={styles.listBody}>
+          {showArchived ? (
+            <ThreadList
+              threads={archivedThreads}
+              archivedMode
+              ownerNames={threadOwnerNames}
+              latestMessageAtByThreadId={latestMessageAtByThreadId}
+            />
+          ) : (
+            <div className={styles.threadSections}>
+              {pinnedThreads.length > 0 && (
+                <>
+                  <div className={styles.sectionDivider}>Pinned</div>
+                  <ThreadList
+                    threads={pinnedThreads}
+                    hideEmpty
+                    ownerNames={threadOwnerNames}
+                    latestMessageAtByThreadId={latestMessageAtByThreadId}
+                  />
+                </>
+              )}
+              {regularThreads.length > 0 && pinnedThreads.length > 0 && (
+                <div className={styles.sectionDivider}>Chats</div>
+              )}
+              <ThreadList
+                threads={regularThreads}
+                hideEmpty={pinnedThreads.length > 0}
+                ownerNames={threadOwnerNames}
+                latestMessageAtByThreadId={latestMessageAtByThreadId}
+              />
+            </div>
+          )}
+        </div>
+        <div className={styles.archiveFooter}>
+          <button type="button" className={styles.archiveToggleBtn} onClick={() => setShowArchived((v) => !v)}>
+            {showArchived ? 'Back to Active Chats' : `Archived Chats (${archivedThreads.length})`}
+          </button>
+        </div>
       </aside>
 
       <div className={styles.main}>

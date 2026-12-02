@@ -9,5 +9,5 @@ export default function ChatError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
-  return <ErrorDisplay error={error} reset={reset} title="Chat unavailable" />
+  return <ErrorDisplay error={error} reset={reset} title="Chat unavailable" reportContext="ai-chat" />
 }

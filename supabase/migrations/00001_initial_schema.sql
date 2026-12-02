@@ -18,7 +18,7 @@ CREATE TABLE public.profiles (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 
-COMMENT ON TABLE public.profiles IS 'Family member profiles, one per auth user';
+COMMENT ON TABLE public.profiles IS 'Member profiles, one per auth user';
 
 -- 3. Invitations table (invite-only auth)
 -- ============================================================================

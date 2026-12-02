@@ -8,6 +8,7 @@
   position: sticky;
   top: 0;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .header {
@@ -246,11 +247,24 @@
 
 .navLabel {
   white-space: nowrap;
+  flex: 1;
+}
+
+.navUnreadDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  flex-shrink: 0;
 }
 
 .footer {
   padding: var(--space-4);
   border-top: 1px solid var(--color-border);
+  flex-shrink: 0;
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  background: var(--color-surface);
 }
 
 .profile {
@@ -415,7 +429,7 @@
     top: 0;
     left: 0;
     z-index: calc(var(--z-overlay) + 1);
-    height: 100vh;
+    height: 100dvh;
     transform: translateX(-100%);
     transition: transform var(--transition-normal);
     box-shadow: var(--shadow-xl);
@@ -444,6 +458,7 @@
 
   .footer {
     padding: var(--space-3);
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   }
 
   .notifyPanel {

@@ -225,7 +225,10 @@ export async function deleteDocument(id: string) {
  *  may see it (their own, or one marked shared). Only then is that row's path
  *  signed with the admin client, which is needed because storage policies are
  *  per-owner and would otherwise hide shared documents from other members. */
-export async function getDocumentUrl(documentId: string): Promise<string | null> {
+export async function getDocumentUrl(
+  documentId: string,
+  options?: { download?: boolean }
+): Promise<string | null> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
@@ -233,7 +236,7 @@ export async function getDocumentUrl(documentId: string): Promise<string | null>
 
   const { data: doc, error: docError } = await supabase
     .from('documents')
-    .select('id, storage_path')
+    .select('id, storage_path, file_name')
     .eq('id', documentId)
     .maybeSingle()
   if (docError || !doc) return null
@@ -241,7 +244,11 @@ export async function getDocumentUrl(documentId: string): Promise<string | null>
   const admin = createAdminClient()
   const { data, error } = await admin.storage
     .from('documents')
-    .createSignedUrl(doc.storage_path, 3600) // 1 hour expiry
+    .createSignedUrl(
+      doc.storage_path,
+      3600, // 1 hour expiry
+      options?.download ? { download: doc.file_name } : undefined
+    )
 
   if (error) {
     console.error('Error creating signed URL:', error)

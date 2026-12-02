@@ -20,7 +20,7 @@ export function FileUpload({ folderPath, onUploadComplete }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState('')
-  const [shareWithFamily, setShareWithFamily] = useState(true)
+  const [shareWithHuman, setShareWithHuman] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const profile = useProfile()
   const supabase = createClient()
@@ -53,13 +53,13 @@ export function FileUpload({ folderPath, onUploadComplete }: FileUploadProps) {
         storagePath,
         mimeType: file.type || 'application/octet-stream',
         size: file.size,
-        isShared: shareWithFamily,
+        isShared: shareWithHuman,
       })
 
       setProgress('')
       setUploading(false)
     },
-    [supabase, profile.userId, folderPath, onUploadComplete, shareWithFamily]
+    [supabase, profile.userId, folderPath, onUploadComplete, shareWithHuman]
   )
 
   function handleDragOver(e: React.DragEvent) {
@@ -119,10 +119,10 @@ export function FileUpload({ folderPath, onUploadComplete }: FileUploadProps) {
           <label className={styles.shareToggle} onClick={(e) => e.stopPropagation()}>
             <input
               type="checkbox"
-              checked={shareWithFamily}
-              onChange={(e) => setShareWithFamily(e.target.checked)}
+              checked={shareWithHuman}
+              onChange={(e) => setShareWithHuman(e.target.checked)}
             />
-            <span>{shareWithFamily ? 'Shared by default (members can view)' : 'Private upload'}</span>
+            <span>{shareWithHuman ? 'Shared by default (members can view)' : 'Private upload'}</span>
           </label>
         </>
       )}

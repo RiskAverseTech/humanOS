@@ -13,12 +13,24 @@ export type Database = {
           display_name: string
           role: UserRole
           avatar_url: string | null
+          profile_handle: string | null
+          profile_status: string | null
+          profile_bio: string | null
+          profile_banner_url: string | null
+          profile_accent_color: string | null
+          profile_badges: string[] | null
+          favorite_games: string[] | null
           theme_preference: ThemePreference
           timezone_preference: TimezonePreference
           notifications_enabled: boolean
           notification_categories: NotificationCategory[]
           notifications_last_seen_at: string
+          nav_order: string[] | null
+          custom_bg_enabled: boolean
+          custom_bg_color: string
+          last_active_at: string | null
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -26,12 +38,24 @@ export type Database = {
           display_name: string
           role?: UserRole
           avatar_url?: string | null
+          profile_handle?: string | null
+          profile_status?: string | null
+          profile_bio?: string | null
+          profile_banner_url?: string | null
+          profile_accent_color?: string | null
+          profile_badges?: string[] | null
+          favorite_games?: string[] | null
           theme_preference?: ThemePreference
           timezone_preference?: TimezonePreference
           notifications_enabled?: boolean
           notification_categories?: NotificationCategory[]
           notifications_last_seen_at?: string
+          nav_order?: string[] | null
+          custom_bg_enabled?: boolean
+          custom_bg_color?: string
+          last_active_at?: string | null
           created_at?: string
+          edited_at?: string | null
         }
         Update: {
           id?: string
@@ -39,12 +63,24 @@ export type Database = {
           display_name?: string
           role?: UserRole
           avatar_url?: string | null
+          profile_handle?: string | null
+          profile_status?: string | null
+          profile_bio?: string | null
+          profile_banner_url?: string | null
+          profile_accent_color?: string | null
+          profile_badges?: string[] | null
+          favorite_games?: string[] | null
           theme_preference?: ThemePreference
           timezone_preference?: TimezonePreference
           notifications_enabled?: boolean
           notification_categories?: NotificationCategory[]
           notifications_last_seen_at?: string
+          nav_order?: string[] | null
+          custom_bg_enabled?: boolean
+          custom_bg_color?: string
+          last_active_at?: string | null
           created_at?: string
+          edited_at?: string | null
         }
         Relationships: [
           {
@@ -113,6 +149,7 @@ export type Database = {
           folder_path: string | null
           size: number
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -152,16 +189,21 @@ export type Database = {
         Row: {
           id: string
           owner_id: string
+          archived_at: string | null
+          pinned_at: string | null
           is_shared: boolean
           is_generating: boolean
           generation_started_at: string | null
           title: string
           model: string
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
           owner_id: string
+          archived_at?: string | null
+          pinned_at?: string | null
           is_shared?: boolean
           is_generating?: boolean
           generation_started_at?: string | null
@@ -172,6 +214,8 @@ export type Database = {
         Update: {
           id?: string
           owner_id?: string
+          archived_at?: string | null
+          pinned_at?: string | null
           is_shared?: boolean
           is_generating?: boolean
           generation_started_at?: string | null
@@ -195,27 +239,36 @@ export type Database = {
           thread_id: string
           role: string
           content: string
+          image_storage_path: string | null
+          image_mime_type: string | null
           sender_id: string | null
           reply_to_message_id: string | null
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
           thread_id: string
           role: string
           content: string
+          image_storage_path?: string | null
+          image_mime_type?: string | null
           sender_id?: string | null
           reply_to_message_id?: string | null
           created_at?: string
+          edited_at?: string | null
         }
         Update: {
           id?: string
           thread_id?: string
           role?: string
           content?: string
+          image_storage_path?: string | null
+          image_mime_type?: string | null
           sender_id?: string | null
           reply_to_message_id?: string | null
           created_at?: string
+          edited_at?: string | null
         }
         Relationships: [
           {
@@ -234,6 +287,7 @@ export type Database = {
           user_id: string
           emoji: string
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -274,6 +328,7 @@ export type Database = {
           storage_path: string
           model: string
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -301,6 +356,44 @@ export type Database = {
           }
         ]
       }
+      meme_images: {
+        Row: {
+          id: string
+          owner_id: string
+          storage_path: string
+          note: string | null
+          mime_type: string | null
+          original_filename: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          owner_id: string
+          storage_path: string
+          note?: string | null
+          mime_type?: string | null
+          original_filename?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          owner_id?: string
+          storage_path?: string
+          note?: string | null
+          mime_type?: string | null
+          original_filename?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'meme_images_owner_id_fkey'
+            columns: ['owner_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       activity_events: {
         Row: {
           id: string
@@ -312,6 +405,7 @@ export type Database = {
           title: string
           href: string
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -351,6 +445,13 @@ export type Database = {
           owner_id: string
           name: string
           archived_at: string | null
+          pinned_at: string | null
+          weather_bot_enabled: boolean
+          weather_zip: string | null
+          time_bot_enabled: boolean
+          time_bot_controls_visible: boolean
+          time_bot_favorites: string[]
+          time_bot_stopwatch_started_at: string | null
           created_at: string
           updated_at: string
         }
@@ -359,6 +460,13 @@ export type Database = {
           owner_id: string
           name?: string
           archived_at?: string | null
+          pinned_at?: string | null
+          weather_bot_enabled?: boolean
+          weather_zip?: string | null
+          time_bot_enabled?: boolean
+          time_bot_controls_visible?: boolean
+          time_bot_favorites?: string[]
+          time_bot_stopwatch_started_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -367,6 +475,13 @@ export type Database = {
           owner_id?: string
           name?: string
           archived_at?: string | null
+          pinned_at?: string | null
+          weather_bot_enabled?: boolean
+          weather_zip?: string | null
+          time_bot_enabled?: boolean
+          time_bot_controls_visible?: boolean
+          time_bot_favorites?: string[]
+          time_bot_stopwatch_started_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -380,21 +495,61 @@ export type Database = {
           }
         ]
       }
+      human_chat_channel_members: {
+        Row: {
+          id: string
+          channel_id: string
+          user_id: string
+          created_at: string
+          edited_at: string | null
+        }
+        Insert: {
+          id?: string
+          channel_id: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          channel_id?: string
+          user_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'human_chat_channel_members_channel_id_fkey'
+            columns: ['channel_id']
+            isOneToOne: false
+            referencedRelation: 'human_chat_channels'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'human_chat_channel_members_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       human_chat_messages: {
         Row: {
           id: string
           channel_id: string
-          author_id: string
+          author_id: string | null
+          bot_name: string | null
           content: string | null
           image_storage_path: string | null
           image_mime_type: string | null
           reply_to_message_id: string | null
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
           channel_id: string
-          author_id: string
+          author_id?: string | null
+          bot_name?: string | null
           content?: string | null
           image_storage_path?: string | null
           image_mime_type?: string | null
@@ -404,7 +559,8 @@ export type Database = {
         Update: {
           id?: string
           channel_id?: string
-          author_id?: string
+          author_id?: string | null
+          bot_name?: string | null
           content?: string | null
           image_storage_path?: string | null
           image_mime_type?: string | null
@@ -435,6 +591,7 @@ export type Database = {
           user_id: string
           emoji: string
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -467,6 +624,320 @@ export type Database = {
           }
         ]
       }
+      archive_sources: {
+        Row: {
+          id: string
+          provider: string
+          source_name: string
+          source_external_id: string | null
+          imported_by: string
+          imported_at: string
+          metadata: Record<string, unknown>
+        }
+        Insert: {
+          id?: string
+          provider: string
+          source_name: string
+          source_external_id?: string | null
+          imported_by: string
+          imported_at?: string
+          metadata?: Record<string, unknown>
+        }
+        Update: {
+          id?: string
+          provider?: string
+          source_name?: string
+          source_external_id?: string | null
+          imported_by?: string
+          imported_at?: string
+          metadata?: Record<string, unknown>
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_sources_imported_by_fkey'
+            columns: ['imported_by']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      archive_spaces: {
+        Row: {
+          id: string
+          source_id: string
+          name: string
+          external_id: string | null
+          position: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          source_id: string
+          name: string
+          external_id?: string | null
+          position?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          source_id?: string
+          name?: string
+          external_id?: string | null
+          position?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_spaces_source_id_fkey'
+            columns: ['source_id']
+            isOneToOne: false
+            referencedRelation: 'archive_sources'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      archive_channels: {
+        Row: {
+          id: string
+          source_id: string
+          space_id: string | null
+          name: string
+          external_id: string | null
+          topic: string | null
+          position: number
+          message_count: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          source_id: string
+          space_id?: string | null
+          name: string
+          external_id?: string | null
+          topic?: string | null
+          position?: number
+          message_count?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          source_id?: string
+          space_id?: string | null
+          name?: string
+          external_id?: string | null
+          topic?: string | null
+          position?: number
+          message_count?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_channels_source_id_fkey'
+            columns: ['source_id']
+            isOneToOne: false
+            referencedRelation: 'archive_sources'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'archive_channels_space_id_fkey'
+            columns: ['space_id']
+            isOneToOne: false
+            referencedRelation: 'archive_spaces'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      archive_messages: {
+        Row: {
+          id: string
+          source_id: string
+          channel_id: string
+          external_id: string
+          author_external_id: string | null
+          author_name: string
+          author_avatar_url: string | null
+          content: string
+          message_created_at: string
+          raw_payload: Record<string, unknown>
+          imported_at: string
+        }
+        Insert: {
+          id?: string
+          source_id: string
+          channel_id: string
+          external_id: string
+          author_external_id?: string | null
+          author_name: string
+          author_avatar_url?: string | null
+          content?: string
+          message_created_at: string
+          raw_payload?: Record<string, unknown>
+          imported_at?: string
+        }
+        Update: {
+          id?: string
+          source_id?: string
+          channel_id?: string
+          external_id?: string
+          author_external_id?: string | null
+          author_name?: string
+          author_avatar_url?: string | null
+          content?: string
+          message_created_at?: string
+          raw_payload?: Record<string, unknown>
+          imported_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_messages_source_id_fkey'
+            columns: ['source_id']
+            isOneToOne: false
+            referencedRelation: 'archive_sources'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'archive_messages_channel_id_fkey'
+            columns: ['channel_id']
+            isOneToOne: false
+            referencedRelation: 'archive_channels'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      archive_attachments: {
+        Row: {
+          id: string
+          source_id: string
+          channel_id: string
+          message_id: string
+          external_id: string | null
+          kind: string
+          file_name: string | null
+          mime_type: string | null
+          file_size_bytes: number | null
+          remote_url: string | null
+          storage_path: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          source_id: string
+          channel_id: string
+          message_id: string
+          external_id?: string | null
+          kind?: string
+          file_name?: string | null
+          mime_type?: string | null
+          file_size_bytes?: number | null
+          remote_url?: string | null
+          storage_path?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          source_id?: string
+          channel_id?: string
+          message_id?: string
+          external_id?: string | null
+          kind?: string
+          file_name?: string | null
+          mime_type?: string | null
+          file_size_bytes?: number | null
+          remote_url?: string | null
+          storage_path?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_attachments_source_id_fkey'
+            columns: ['source_id']
+            isOneToOne: false
+            referencedRelation: 'archive_sources'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'archive_attachments_channel_id_fkey'
+            columns: ['channel_id']
+            isOneToOne: false
+            referencedRelation: 'archive_channels'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'archive_attachments_message_id_fkey'
+            columns: ['message_id']
+            isOneToOne: false
+            referencedRelation: 'archive_messages'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      archive_import_jobs: {
+        Row: {
+          id: string
+          provider: string
+          source_name: string
+          status: string
+          dry_run: boolean
+          idempotency_key: string | null
+          input_filename: string | null
+          created_by: string
+          created_at: string
+          started_at: string | null
+          finished_at: string | null
+          summary: Record<string, unknown>
+          error_text: string | null
+          source_id: string | null
+        }
+        Insert: {
+          id?: string
+          provider: string
+          source_name: string
+          status?: string
+          dry_run?: boolean
+          idempotency_key?: string | null
+          input_filename?: string | null
+          created_by: string
+          created_at?: string
+          started_at?: string | null
+          finished_at?: string | null
+          summary?: Record<string, unknown>
+          error_text?: string | null
+          source_id?: string | null
+        }
+        Update: {
+          id?: string
+          provider?: string
+          source_name?: string
+          status?: string
+          dry_run?: boolean
+          idempotency_key?: string | null
+          input_filename?: string | null
+          created_by?: string
+          created_at?: string
+          started_at?: string | null
+          finished_at?: string | null
+          summary?: Record<string, unknown>
+          error_text?: string | null
+          source_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'archive_import_jobs_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'archive_import_jobs_source_id_fkey'
+            columns: ['source_id']
+            isOneToOne: false
+            referencedRelation: 'archive_sources'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       invitations: {
         Row: {
           id: string
@@ -476,6 +947,7 @@ export type Database = {
           token: string
           accepted_at: string | null
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -508,6 +980,9 @@ export type Database = {
       app_settings: {
         Row: {
           id: boolean
+          platform_name: string
+          child_all_chat_models: boolean
+          child_media_generation: boolean
           billing_openai_gpt4o_input_per_mtok: number
           billing_openai_gpt4o_output_per_mtok: number
           billing_anthropic_sonnet_input_per_mtok: number
@@ -521,6 +996,9 @@ export type Database = {
         }
         Insert: {
           id?: boolean
+          platform_name?: string
+          child_all_chat_models?: boolean
+          child_media_generation?: boolean
           billing_openai_gpt4o_input_per_mtok?: number
           billing_openai_gpt4o_output_per_mtok?: number
           billing_anthropic_sonnet_input_per_mtok?: number
@@ -534,6 +1012,9 @@ export type Database = {
         }
         Update: {
           id?: boolean
+          platform_name?: string
+          child_all_chat_models?: boolean
+          child_media_generation?: boolean
           billing_openai_gpt4o_input_per_mtok?: number
           billing_openai_gpt4o_output_per_mtok?: number
           billing_anthropic_sonnet_input_per_mtok?: number
@@ -601,6 +1082,7 @@ export type Database = {
           is_done: boolean
           position: number
           created_at: string
+          edited_at: string | null
         }
         Insert: {
           id?: string
@@ -633,7 +1115,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      delete_archive_source: {
+        Args: { p_source_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       user_role: UserRole

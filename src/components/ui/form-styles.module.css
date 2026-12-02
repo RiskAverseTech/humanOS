@@ -115,6 +115,14 @@
   text-decoration: underline;
 }
 
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
 .footer {
   text-align: center;
   margin-top: var(--space-6);

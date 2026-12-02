@@ -7,11 +7,19 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--space-6);
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
 .title {
   font-size: var(--text-2xl);
   font-weight: var(--font-bold);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .newButton {

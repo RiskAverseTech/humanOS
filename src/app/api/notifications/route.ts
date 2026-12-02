@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getNotificationEvents } from '@/lib/activity/events'
 import type { NotificationCategory } from '@/lib/supabase/types'
+import { buildRateLimitHeaders, checkRateLimit, getClientIp } from '@/lib/security/rate-limit'
+
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
 
 type NotificationItem = Awaited<ReturnType<typeof getNotificationEvents>>[number] & {
   category: NotificationCategory
@@ -10,7 +14,7 @@ type NotificationItem = Awaited<ReturnType<typeof getNotificationEvents>>[number
 
 const DEFAULT_CATEGORIES: NotificationCategory[] = ['notes', 'vault', 'todos', 'human_chat', 'ai_chat', 'images']
 
-export async function GET() {
+export async function GET(request: Request) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -18,6 +22,15 @@ export async function GET() {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const rl = checkRateLimit({
+    key: `notifications-get:${user.id}:${getClientIp(request)}`,
+    limit: 120,
+    windowMs: 60_000,
+  })
+  if (!rl.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429, headers: buildRateLimitHeaders(rl) })
   }
 
   const { data: profile } = await supabase
@@ -50,10 +63,15 @@ export async function GET() {
     lastSeen,
     unreadCount,
     items: filteredItems,
+  }, {
+    headers: {
+      'Cache-Control': 'no-store, max-age=0, must-revalidate',
+      ...buildRateLimitHeaders(rl),
+    },
   })
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -63,6 +81,15 @@ export async function POST() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  const rl = checkRateLimit({
+    key: `notifications-post:${user.id}:${getClientIp(request)}`,
+    limit: 60,
+    windowMs: 60_000,
+  })
+  if (!rl.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429, headers: buildRateLimitHeaders(rl) })
+  }
+
   const now = new Date().toISOString()
   const { error } = await supabase
     .from('profiles')
@@ -70,8 +97,14 @@ export async function POST() {
     .eq('user_id', user.id)
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 })
+    console.error('Notification mark-seen error:', error)
+    return NextResponse.json({ error: 'Could not update notifications right now.' }, { status: 400, headers: buildRateLimitHeaders(rl) })
   }
 
-  return NextResponse.json({ success: true, seenAt: now })
+  return NextResponse.json({ success: true, seenAt: now }, {
+    headers: {
+      'Cache-Control': 'no-store, max-age=0, must-revalidate',
+      ...buildRateLimitHeaders(rl),
+    },
+  })
 }

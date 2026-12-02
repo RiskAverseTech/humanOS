@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import type { UserRole, ThemePreference } from '@/lib/supabase/types'
+import { updateProfile } from '@/app/(app)/settings/actions'
 
 export type ProfileContext = {
   id: string
@@ -9,8 +10,15 @@ export type ProfileContext = {
   displayName: string
   role: UserRole
   avatarUrl: string | null
+  platformName?: string
+  navOrder?: string[] | null
   themePreference: ThemePreference
   timezonePreference?: string
+  customBackgroundEnabled?: boolean
+  customBackgroundColor?: string
+  /** Administrator settings for the child role; mirrored here for the UI, enforced on the server. */
+  childAllChatModels?: boolean
+  childMediaGeneration?: boolean
 }
 
 const Context = createContext<ProfileContext | null>(null)
@@ -25,8 +33,8 @@ export function ProfileProvider({
   useEffect(() => {
     document.documentElement.dataset.theme = profile.themePreference
     document.body.dataset.theme = profile.themePreference
-    applyCustomBackgroundFromStorage()
-  }, [profile.themePreference])
+    applyProfileBackground(profile.customBackgroundEnabled ?? false, profile.customBackgroundColor ?? '#f3f7ff')
+  }, [profile.themePreference, profile.customBackgroundEnabled, profile.customBackgroundColor])
 
   return <Context.Provider value={profile}>{children}</Context.Provider>
 }
@@ -39,14 +47,31 @@ export function useProfile(): ProfileContext {
   return context
 }
 
-function applyCustomBackgroundFromStorage() {
+/**
+ * The background colour lives on the member's profile, so it follows them
+ * across devices. Before migration 00034 it lived in this browser's local
+ * storage; the first time a browser loads after the upgrade, a colour found
+ * there is copied up to the profile once, and local storage is ignored from
+ * then on.
+ */
+function applyProfileBackground(profileEnabled: boolean, profileColor: string) {
+  let enabled = profileEnabled
+  let color = profileColor
   try {
-    const enabled = window.localStorage.getItem('famos_custom_bg_enabled') === 'true'
-    const color = window.localStorage.getItem('famos_custom_bg_color') || '#f3f7ff'
-    applyCustomBackground(enabled, color)
+    if (window.localStorage.getItem('humanos_custom_bg_synced') !== '1') {
+      window.localStorage.setItem('humanos_custom_bg_synced', '1')
+      const legacyEnabled = window.localStorage.getItem('humanos_custom_bg_enabled') === 'true'
+      const legacyColor = normalizeHex(window.localStorage.getItem('humanos_custom_bg_color') || '')
+      if (!profileEnabled && legacyEnabled && legacyColor) {
+        enabled = true
+        color = legacyColor
+        void updateProfile({ custom_bg_enabled: true, custom_bg_color: legacyColor })
+      }
+    }
   } catch {
     // ignore localStorage access issues
   }
+  applyCustomBackground(enabled, color)
 }
 
 function applyCustomBackground(enabled: boolean, color: string) {

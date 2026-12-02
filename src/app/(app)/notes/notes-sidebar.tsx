@@ -8,11 +8,28 @@ import styles from './notes-sidebar.module.css'
 type NotesSidebarProps = {
   folders: string[]
   tags: string[]
+  topics: string[]
+  statuses: string[]
+  people: string[]
   activeFolder?: string
   activeTag?: string
+  activeTopic?: string
+  activeStatus?: string
+  activePerson?: string
 }
 
-export function NotesSidebar({ folders, tags, activeFolder, activeTag }: NotesSidebarProps) {
+export function NotesSidebar({
+  folders,
+  tags,
+  topics,
+  statuses,
+  people,
+  activeFolder,
+  activeTag,
+  activeTopic,
+  activeStatus,
+  activePerson,
+}: NotesSidebarProps) {
   const router = useRouter()
 
   async function handleCreateFolder() {
@@ -101,6 +118,57 @@ export function NotesSidebar({ folders, tags, activeFolder, activeTag }: NotesSi
                 className={`${styles.tag} ${activeTag === tag ? styles.tagActive : ''}`}
               >
                 {tag}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {topics.length > 0 && (
+        <div className={styles.section}>
+          <h3 className={styles.sectionTitle}>Topics</h3>
+          <div className={styles.tagList}>
+            {topics.map((topic) => (
+              <Link
+                key={topic}
+                href={`/notes?topic=${encodeURIComponent(topic)}`}
+                className={`${styles.tag} ${activeTopic === topic ? styles.tagActive : ''}`}
+              >
+                {topic}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {statuses.length > 0 && (
+        <div className={styles.section}>
+          <h3 className={styles.sectionTitle}>Status</h3>
+          <div className={styles.tagList}>
+            {statuses.map((status) => (
+              <Link
+                key={status}
+                href={`/notes?status=${encodeURIComponent(status)}`}
+                className={`${styles.tag} ${activeStatus === status ? styles.tagActive : ''}`}
+              >
+                {status}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {people.length > 0 && (
+        <div className={styles.section}>
+          <h3 className={styles.sectionTitle}>People</h3>
+          <div className={styles.tagList}>
+            {people.map((person) => (
+              <Link
+                key={person}
+                href={`/notes?person=${encodeURIComponent(person)}`}
+                className={`${styles.tag} ${activePerson === person ? styles.tagActive : ''}`}
+              >
+                {person}
               </Link>
             ))}
           </div>

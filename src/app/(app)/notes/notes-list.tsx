@@ -10,16 +10,34 @@ type NotesListProps = {
   notes: NoteRow[]
   ownerNames: Record<string, string>
   searchQuery?: string
+  filters?: {
+    folder?: string
+    tag?: string
+    topic?: string
+    status?: string
+    person?: string
+    from?: string
+    to?: string
+  }
 }
 
-export function NotesList({ notes, ownerNames, searchQuery }: NotesListProps) {
+export function NotesList({ notes, ownerNames, searchQuery, filters }: NotesListProps) {
   const router = useRouter()
   const [search, setSearch] = useState(searchQuery ?? '')
+  const [fromDate, setFromDate] = useState(filters?.from ?? '')
+  const [toDate, setToDate] = useState(filters?.to ?? '')
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault()
     const params = new URLSearchParams()
+    if (filters?.folder) params.set('folder', filters.folder)
+    if (filters?.tag) params.set('tag', filters.tag)
+    if (filters?.topic) params.set('topic', filters.topic)
+    if (filters?.status) params.set('status', filters.status)
+    if (filters?.person) params.set('person', filters.person)
     if (search.trim()) params.set('q', search.trim())
+    if (fromDate) params.set('from', fromDate)
+    if (toDate) params.set('to', toDate)
     router.push(`/notes?${params.toString()}`)
   }
 
@@ -36,6 +54,20 @@ export function NotesList({ notes, ownerNames, searchQuery }: NotesListProps) {
         <button type="submit" className={styles.searchButton}>
           Search
         </button>
+        <input
+          type="date"
+          className={styles.searchInput}
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+          aria-label="From date"
+        />
+        <input
+          type="date"
+          className={styles.searchInput}
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+          aria-label="To date"
+        />
       </form>
 
       {notes.length === 0 ? (

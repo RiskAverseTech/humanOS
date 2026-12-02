@@ -65,7 +65,7 @@ export function TodosClient({ cards, itemsByCardId, ownerNames }: Props) {
               </button>
             </div>
             <p className={styles.createModalText}>
-              Give this sticky list a name. It will be shared with members by default.
+              Give this sticky list a name. It will be shared with the community by default.
             </p>
             <input
               className={styles.createModalInput}
@@ -107,20 +107,24 @@ export function TodosClient({ cards, itemsByCardId, ownerNames }: Props) {
       )}
 
       {cards.length === 0 ? (
-        <div className={styles.empty}>
-          <p>No to-do lists yet. Create one to get started.</p>
+        <div className={styles.board}>
+          <div className={styles.empty}>
+            <p>No to-do lists yet. Create one to get started.</p>
+          </div>
         </div>
       ) : (
-        <div className={styles.grid}>
-          {cards.map((card) => (
-            <TodoCard
-              key={card.id}
-              card={card}
-              items={itemsByCardId[card.id] ?? []}
-              ownerName={ownerNames[card.owner_id]}
-              canEdit={card.is_shared || card.owner_id === profile.userId}
-            />
-          ))}
+        <div className={styles.board}>
+          <div className={styles.grid}>
+            {cards.map((card) => (
+              <TodoCard
+                key={card.id}
+                card={card}
+                items={itemsByCardId[card.id] ?? []}
+                ownerName={ownerNames[card.owner_id]}
+                canEdit={card.is_shared || card.owner_id === profile.userId}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -141,6 +145,7 @@ function TodoCard({
   const router = useRouter()
   const [title, setTitle] = useState(card.title)
   const [newItem, setNewItem] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const [savingTitle, setSavingTitle] = useState(false)
   const [adding, setAdding] = useState(false)
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -184,8 +189,32 @@ function TodoCard({
   }
 
   return (
-    <section className={`${styles.card} ${styles[`card_${normalizeColor(card.color)}`] ?? ''}`}>
-      <div className={styles.cardHeader}>
+    <section className={`${styles.card} ${styles[`card_${normalizeColor(card.color)}`] ?? ''} ${!expanded ? styles.cardCollapsed : ''}`}>
+      <div
+        className={styles.cardHeader}
+        onClick={() => setExpanded((v) => !v)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setExpanded((v) => !v)
+          }
+        }}
+        aria-label={expanded ? 'Collapse sticky list' : 'Expand sticky list'}
+      >
+        <button
+          type="button"
+          className={styles.collapseBtn}
+          onClick={(e) => {
+            e.stopPropagation()
+            setExpanded((v) => !v)
+          }}
+          aria-label={expanded ? 'Collapse sticky list' : 'Expand sticky list'}
+          title={expanded ? 'Collapse' : 'Expand'}
+        >
+          {expanded ? '▾' : '▸'}
+        </button>
         <input
           ref={titleInputRef}
           className={styles.cardTitleInput}
@@ -193,11 +222,14 @@ function TodoCard({
           onChange={(e) => setTitle(e.target.value)}
           onBlur={() => void saveTitle()}
           onKeyDown={(e) => {
+            e.stopPropagation()
             if (e.key === 'Enter') {
               e.preventDefault()
               void saveTitle()
             }
           }}
+          onClick={(e) => e.stopPropagation()}
+          onFocus={() => setExpanded(true)}
           disabled={!canEdit || savingTitle}
           aria-label="Sticky list name"
           title={canEdit ? 'Rename sticky list' : undefined}
@@ -207,6 +239,7 @@ function TodoCard({
             type="button"
             className={styles.renameCardBtn}
             onClick={() => {
+              setExpanded(true)
               titleInputRef.current?.focus()
               titleInputRef.current?.select()
             }}
@@ -218,7 +251,10 @@ function TodoCard({
         {canEdit && (
           <button
             className={styles.deleteCardBtn}
-            onClick={() => void handleDeleteCard()}
+            onClick={(e) => {
+              e.stopPropagation()
+              void handleDeleteCard()
+            }}
             title="Delete list"
           >
             &times;
@@ -232,30 +268,40 @@ function TodoCard({
         </span>
         {ownerName && <span className={styles.ownerText}>By {ownerName}</span>}
         {canEdit && (
-          <button className={styles.metaBtn} onClick={() => void handleToggleShared()}>
+          <button
+            className={styles.metaBtn}
+            onClick={(e) => {
+              e.stopPropagation()
+              void handleToggleShared()
+            }}
+          >
             Make {card.is_shared ? 'Private' : 'Shared'}
           </button>
         )}
       </div>
 
-      <ul className={styles.itemList}>
-        {items.map((item) => (
-          <TodoItem key={item.id} item={item} canEdit={canEdit} />
-        ))}
-      </ul>
+      {expanded && (
+        <>
+          <ul className={styles.itemList}>
+            {items.map((item) => (
+              <TodoItem key={item.id} item={item} canEdit={canEdit} />
+            ))}
+          </ul>
 
-      <form onSubmit={handleAddItem} className={styles.addItemForm}>
-        <input
-          className={styles.addItemInput}
-          value={newItem}
-          onChange={(e) => setNewItem(e.target.value)}
-          placeholder={canEdit ? 'Add a to-do item...' : 'Read-only'}
-          disabled={!canEdit || adding}
-        />
-        <button className={styles.addItemBtn} type="submit" disabled={!canEdit || adding || !newItem.trim()}>
-          +
-        </button>
-      </form>
+          <form onSubmit={handleAddItem} className={styles.addItemForm}>
+            <input
+              className={styles.addItemInput}
+              value={newItem}
+              onChange={(e) => setNewItem(e.target.value)}
+              placeholder={canEdit ? 'Add a to-do item...' : 'Read-only'}
+              disabled={!canEdit || adding}
+            />
+            <button className={styles.addItemBtn} type="submit" disabled={!canEdit || adding || !newItem.trim()}>
+              +
+            </button>
+          </form>
+        </>
+      )}
     </section>
   )
 }

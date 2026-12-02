@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
-import { getProfile, getProfileNamesByUserIds, getProfileAvatarsByUserIds } from '@/lib/supabase/profile'
-import { getThread, getThreads, getMessages, getChatMessageReactions } from '../actions'
+import { getProfile, getProfileNamesByUserIds, getProfileAvatarsByUserIds, getProfileSummariesByUserIds } from '@/lib/supabase/profile'
+import { getAiProfileCard } from '@/lib/ai/profile-cards'
+import { getThread, getThreads, getMessages, getChatMessageReactions, getLatestMessageAtByThreadIds } from '../actions'
 import { ChatLayout } from '../chat-layout'
 import { ChatMessages } from '@/components/chat/chat-messages'
 import { HumanChatMembersPanel } from '@/app/(app)/channels/members-panel'
+import { getHumanChannels } from '@/app/(app)/channels/actions'
 
 type Props = {
   params: Promise<{ id: string }>
@@ -11,29 +13,36 @@ type Props = {
 
 export default async function ChatThreadPage({ params }: Props) {
   const { id } = await params
-  const [thread, threads, messages, currentProfile] = await Promise.all([
+  const [thread, threads, archivedThreads, messages, currentProfile, humanChannels] = await Promise.all([
     getThread(id),
     getThreads(),
+    getThreads({ archived: true }),
     getMessages(id),
     getProfile(),
+    getHumanChannels(),
   ])
 
   if (!thread) {
     notFound()
   }
 
+  const latestMessageAtByThreadId = await getLatestMessageAtByThreadIds(threads.map((t) => t.id))
+
   // Collect all user IDs: thread owners + message senders
   const allUserIds = Array.from(new Set([
     thread.owner_id,
     ...threads.map((t) => t.owner_id),
+    ...archivedThreads.map((t) => t.owner_id),
     ...messages.filter((m) => m.sender_id).map((m) => m.sender_id!),
     ...(currentProfile?.user_id ? [currentProfile.user_id] : []),
   ]))
 
-  const [threadOwnerNames, memberAvatars] = await Promise.all([
+  const [threadOwnerNames, memberAvatars, memberProfiles] = await Promise.all([
     getProfileNamesByUserIds(allUserIds),
     getProfileAvatarsByUserIds(allUserIds),
+    getProfileSummariesByUserIds(allUserIds),
   ])
+  const aiProfile = getAiProfileCard(thread.model)
 
   const humanParticipantIds = Array.from(
     new Set([
@@ -45,17 +54,33 @@ export default async function ChatThreadPage({ params }: Props) {
   const humanParticipants = humanParticipantIds
     .map((userId) => ({
       userId,
-      name: threadOwnerNames[userId] ?? 'Unknown',
-      avatarUrl: memberAvatars[userId] ?? null,
+      name: memberProfiles[userId]?.display_name ?? threadOwnerNames[userId] ?? 'Unknown',
+      role: memberProfiles[userId]?.role ?? null,
+      avatarUrl: memberProfiles[userId]?.avatar_url ?? memberAvatars[userId] ?? null,
+      bannerUrl: memberProfiles[userId]?.profile_banner_url ?? null,
+      handle: memberProfiles[userId]?.profile_handle ?? null,
+      statusText: memberProfiles[userId]?.profile_status ?? null,
+      bio: memberProfiles[userId]?.profile_bio ?? null,
+      accentColor: memberProfiles[userId]?.profile_accent_color ?? null,
+      profileBadges: memberProfiles[userId]?.profile_badges ?? null,
+      favoriteGames: memberProfiles[userId]?.favorite_games ?? null,
       badge: userId === thread.owner_id ? 'Owner' : undefined,
     }))
 
   const aiParticipants = [
     ...humanParticipants,
     {
-      userId: 'famos-ai',
-      name: getAiDisplayName(thread.model),
-      avatarUrl: '/ai.png',
+      userId: aiProfile.userId,
+      name: aiProfile.name,
+      role: aiProfile.role,
+      avatarUrl: aiProfile.avatarUrl,
+      bannerUrl: aiProfile.bannerUrl,
+      handle: aiProfile.handle,
+      statusText: aiProfile.statusText,
+      bio: aiProfile.bio,
+      accentColor: aiProfile.accentColor,
+      profileBadges: aiProfile.profileBadges,
+      favoriteGames: aiProfile.favoriteGames,
       badge: 'AI',
     },
   ].sort((a, b) => {
@@ -74,7 +99,9 @@ export default async function ChatThreadPage({ params }: Props) {
   return (
     <ChatLayout
       threads={threads}
+      archivedThreads={archivedThreads}
       threadOwnerNames={threadOwnerNames}
+      latestMessageAtByThreadId={latestMessageAtByThreadId}
       rightSidebar={<HumanChatMembersPanel members={aiParticipants} />}
     >
       <ChatMessages
@@ -83,18 +110,12 @@ export default async function ChatThreadPage({ params }: Props) {
         threadOwnerName={threadOwnerNames[thread.owner_id]}
         memberNames={threadOwnerNames}
         memberAvatars={memberAvatars}
+        memberProfiles={memberProfiles}
+        aiProfile={aiProfile}
         reactionsByMessageId={reactionsByMessageId}
+        availableAiThreads={threads.map((t) => ({ id: t.id, title: t.title }))}
+        availableHumanChannels={humanChannels.map((c) => ({ id: c.id, name: c.name }))}
       />
     </ChatLayout>
   )
-}
-
-function getAiDisplayName(modelId: string): string {
-  const value = modelId.toLowerCase()
-  if (value.includes('claude')) return 'Claude AI'
-  if (value.includes('grok')) return 'Grok AI'
-  if (value.includes('gpt') || value.includes('openai') || value.includes('o1') || value.includes('o3')) {
-    return 'ChatGPT AI'
-  }
-  return 'AI'
 }

@@ -1,14 +1,23 @@
 import { getProfileNamesByUserIds } from '@/lib/supabase/profile'
-import { getThreads } from './actions'
+import { getLatestMessageAtByThreadIds, getThreads } from './actions'
 import { ChatLayout } from './chat-layout'
 import { ChatLandingRedirect } from './chat-landing-redirect'
 
 export default async function ChatPage() {
-  const threads = await getThreads()
-  const threadOwnerNames = await getProfileNamesByUserIds(threads.map((thread) => thread.owner_id))
+  const [threads, archivedThreads] = await Promise.all([getThreads(), getThreads({ archived: true })])
+  const latestMessageAtByThreadId = await getLatestMessageAtByThreadIds(threads.map((thread) => thread.id))
+  const threadOwnerNames = await getProfileNamesByUserIds([
+    ...threads.map((thread) => thread.owner_id),
+    ...archivedThreads.map((thread) => thread.owner_id),
+  ])
 
   return (
-    <ChatLayout threads={threads} threadOwnerNames={threadOwnerNames}>
+    <ChatLayout
+      threads={threads}
+      archivedThreads={archivedThreads}
+      threadOwnerNames={threadOwnerNames}
+      latestMessageAtByThreadId={latestMessageAtByThreadId}
+    >
       {threads.length > 0 ? (
         <ChatLandingRedirect
           threadIds={threads.map((t) => t.id)}

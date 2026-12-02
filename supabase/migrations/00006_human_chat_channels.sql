@@ -3,7 +3,7 @@
 -- Migration 00006
 -- ============================================================================
 
--- 1. Family chat channels (shared by all authenticated users)
+-- 1. Human chat channels (shared by all authenticated users)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.human_chat_channels (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

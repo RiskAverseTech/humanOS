@@ -1,65 +1,60 @@
 # HumanOS
 
-HumanOS is an open-source private community platform for small groups that want a shared space for notes, files, chat, AI tools, images, and task lists.
+An open-source, invite-only community workspace built with Next.js and Supabase.
 
-Built with Next.js + Supabase.
+## Release Status
+
+This is a release candidate (2.0.0-rc.1). Use it with a test Supabase project, not
+with data you need to keep: the migration files new in version 2 (00015-00031,
+00033 and 00034) may still change before 2.0.0. The stable release is 0.1.2 on the `main` branch. Version 2 is not a
+security-certified production release. See [CHANGES.md](CHANGES.md) for what
+changed since 0.1.x. The administrator is
+configured through `private.installation_settings` (migration 00032); no
+administrator identity ships with the code. Do not expose Auth during migration.
+It runs on Next.js 16 and React 19, and `npm audit` reported no known advisories
+on December 1, 2026. The signed-in screens and the server routes added in this
+version have been compiled, linted and covered by database tests, but not yet
+exercised against a real Supabase project or a live model provider.
 
 ## Features
 
-- Rich-text notes
-- File vault / document storage
-- Human chat channels (shared group chat)
-- AI chat threads (shared or private)
-- Image generation + edits (OpenAI GPT Image, optional xAI Grok Imagine generation)
-- To Do boards
-- In-app notifications
-- Role-based access controls
-- Theme customization
-- Mobile-friendly chat UX
+- Human Chat channels with replies and jump-to-message, edits, reactions, forwarding, images, MP3 attachments, pins, archives, and membership allowlists.
+- Shared or private AI chat with OpenAI, Anthropic, and xAI models, attachments, image prompts, and optional child-role safety instructions.
+- Media Center for image generation and editing, xAI video generation, a meme library, and sharing to chat.
+- Rich-text notes with tags, metadata, wiki links, file storage, and shared task lists.
+- Workspace search, unread indicators, activity history, and presence.
+- Profile cards, avatar choices, themes, configurable platform name, and navigation order.
+- Admin-only Discord archive import, dry-run previews, archive browsing, and continuation posts.
+- Installable PWA with a static offline screen, foreground app badges where supported, and last-page restoration.
 
-## Stack
+## Local Setup
 
-- Next.js (App Router)
-- TypeScript
-- Supabase Auth / Database / Storage
-- OpenAI + Anthropic (optional, based on your API keys)
-- xAI / Grok (optional, via `XAI_API_KEY`)
-- GIPHY API (optional, for GIF picker in Human Chat)
+1. Use Node.js 22.13 or newer and run `npm ci`.
+2. Create `.env.local` from `.env.example` and configure a separate Supabase project.
+3. Apply database migrations below, then configure the bootstrap administrator.
+4. Configure Supabase Auth URLs, email templates, and SMTP before inviting members.
+5. Run `npm run dev` and open [localhost:3000](http://localhost:3000).
 
-## Quick Start
+Provider keys are optional, but selecting an unconfigured provider returns an
+error. The default chat model uses xAI. `NEXT_PUBLIC_*` variables are browser-visible;
+the service-role key and AI provider keys must remain server-only.
 
-1. Install dependencies
+## Database Setup
 
-```bash
-npm install
-```
+Use a fresh Supabase project for first installation. Apply each SQL file in
+`supabase/migrations` in numeric order using the Supabase SQL Editor or your
+existing tracked migration workflow. Stop on the first error. Do not create an
+`exec_sql` RPC endpoint; the old helper that assumed one has been removed.
 
-2. Create local env file
+For an existing 0.1.x installation, back up the database and apply only
+00015-00035 after its existing 00001-00014. An installation on 0.1.1 has already
+applied 00032, and one on 0.1.2 has also applied 00035: skip the ones you have and
+apply the rest in numeric order. Never replay the
+initial schema over a live database.
 
-```bash
-cp .env.example .env.local
-```
-
-3. Fill in `.env.local`
-
-- Supabase URL + anon key
-- Supabase service role key
-- OpenAI and/or Anthropic API keys
-- Optional xAI API key for Grok (`XAI_API_KEY`)
-- Optional GIPHY API key for GIF picker
-
-4. Create your Supabase project schema
-
-- Run the SQL migrations in `supabase/migrations` in order, stopping on the first error
-- This repo expects those migrations to be applied before the app is fully functional
-
-5. Configure the administrator
-
-No administrator identity ships with the code. Migration 00032 creates a
-`private.installation_settings` table that the signup triggers read: the address
-stored there is allowed to sign up without an invitation and receives the `admin`
-role. Set it once with trusted SQL (the Supabase SQL Editor is fine), replacing
-the example:
+Keep authentication unavailable until every migration and bootstrap step is
+complete. Migration 00032 removes the implicit legacy admin identity. Configure
+your own administrator using trusted SQL, replacing the synthetic example:
 
 ```sql
 insert into private.installation_settings (singleton, bootstrap_admin_email)
@@ -68,99 +63,119 @@ on conflict (singleton) do update
 set bootstrap_admin_email = excluded.bootstrap_admin_email;
 ```
 
-Use a lowercase address you control. Until this row exists nobody can sign up,
-which is intended: the install fails closed. Do not expose the `private` schema
-through the Data API.
+Use a lowercase email you control, then create that user in Supabase's Auth
+dashboard with a trusted invitation. Login code requests use
+`shouldCreateUser: false`, so they do not create the initial account. Once signed
+in, use Settings to invite members. Do not enable anonymous sign-in. Changing
+the login form's email does not bypass membership or OTP verification.
 
-Upgrading an existing install: apply 00032 on its own, insert the row above with
-your current administrator's address, and keep authentication closed in between.
-Roles already granted are not changed by this migration.
+On projects without automatic Data API table grants, grant the application roles
+appropriate privileges on its tables; keep RLS enabled. The app expects
+authenticated CRUD subject to policies and server-only service-role access.
+Do not expose the `private` schema through the Data API. Enable Postgres Changes
+for `human_chat_messages` and `chat_messages` in Supabase Realtime; polling is a
+fallback, not a substitute for testing Realtime configuration.
 
-From 0.1.1 to 0.1.2: apply `00035_profile_role_guard.sql`. It stops members from
-changing their own role and needs no other step. Then review the `role` column of
-`public.profiles` for any administrator you did not appoint.
+## Migrations
 
-To check migrations and access rules locally, run `supabase/tests/run.sh`. It applies
-every migration to a throwaway PostgreSQL cluster and runs the tests (needs `initdb`,
-`pg_ctl` and `psql`). It does not replace testing against a real Supabase project.
+| Sequence | Purpose |
+| --- | --- |
+| 00001-00004 | Initial schema, RLS, private storage, invite-only signup |
+| 00005-00008 | Chat locks, billing estimates, tasks, Human Chat, theme and notifications |
+| 00009-00014 | Activity, shared editing and sender identity, timezone, reactions, replies, channel archives |
+| 00015 | Platform display name |
+| 00016 | Per-user navigation order |
+| 00017 | AI thread archives |
+| 00018-00019 | Human channel and AI thread pins |
+| 00020 | Human channel membership allowlists |
+| 00021-00022 | Message edits and AI image attachments |
+| 00023-00025 | Weather/time bots and timer controls |
+| 00026 | Meme image library |
+| 00027 | Admin archive schema and private archive-media storage |
+| 00028 | Channel/message/reaction/storage permission tightening |
+| 00029-00030 | Archive continuation posts and stored images |
+| 00031 | Profile cards |
+| 00032 | Presence forward port, media MIME support, explicit admin bootstrap |
+| 00033 | Nonrecursive channel access, attachment permissions, profile-role protection |
+| 00034 | Profile background colour, atomic archive-source removal, child-role defaults, Claude price defaults |
+| 00035 | Profile role guard on its own (released in 0.1.2; repeats part of 00033 safely) |
 
-6. Start the dev server
+The exact ordered files are in [CHANGES.md](CHANGES.md). No migration ships member
+records or archive data; bucket definitions and generic defaults are configuration.
 
-```bash
-npm run dev
+## Auth And Phone Installation
+
+Set the Supabase Auth Site URL to your origin and allow its callback URLs
+(`/auth/callback`, `/auth/confirm`, and `/invite` as required by your templates).
+Configure custom SMTP and review provider rate limits. The Magic Link email
+template must display `{{ .Token }}` for code login, for example:
+
+```html
+<p>Your HumanOS login code: <strong>{{ .Token }}</strong></p>
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+The app accepts complete numeric codes from 6 to 10 digits. Never publish real codes.
+On iPhone, open the site in Safari, open Share, scroll down, and choose Add to Home
+Screen. Open the new icon and enter the emailed code there. A link opened in Gmail
+may sign into a browser instead of the separately installed PWA. On Android or
+desktop, use the browser's install option where available.
 
-## Environment Variables
+Installation does not grant access. Outsiders may fetch the login page, manifest,
+icons, and public source, but membership is controlled by Auth, server checks, and
+RLS. Only static assets are cached; community data is not an offline archive.
+Foreground badges are not background push notifications. Incoming iOS share-sheet
+targets are not implemented; a native Share Extension is separate work.
 
-See `.env.example`.
+## Roles And Security
 
-## Deployment (Vercel)
+- Admin: invitations, member roles, platform settings, archive imports and access.
+- Adult member (`partner` in the database): collaboration according to sharing and channel membership.
+- Child: server-added age-appropriate AI instructions; no user administration.
 
-1. Import the repo in Vercel
-2. Add env vars in Vercel Project Settings
-3. Apply Supabase migrations to your production database
-4. Deploy
+By default the child role gets one text model (Claude) and no image or video
+generation. An administrator can widen either in Settings, under
+Child Accounts; the chat and image routes read that setting on the server and
+enforce it. Prompts do not guarantee child-safe output. Review provider moderation
+before enabling accounts for minors or widening access. Direct database image-write
+policies remain narrower than the service-role media API.
 
-Notes:
-- `NEXT_PUBLIC_*` variables are exposed to the browser (expected for public client keys such as GIPHY)
-- Keep server secrets out of `NEXT_PUBLIC_*` variables
+This is a single-community app, not tenant-isolated SaaS. Shared notes, shared AI
+threads, and generated media are visible to community members. Channel allowlists
+do not make a separately shared gallery item private. Rate limits are process-local;
+production abuse protection needs a distributed limiter or gateway. CSP still
+permits inline/eval scripts and remote media. Review server-side URL fetching,
+moderation, costs, and dependency advisories before launch.
+See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
-## Public Repo Notes
+## Archive Tools
 
-- This project is intended as a customizable base platform
-- You can rename/rebrand modules and copy to fit your use case
-- SQL migrations are intentionally committed in the public version
-- Review RBAC and moderation settings before production use
+Only import exports you have permission to process and keep them outside Git. CLI
+tools use server credentials and load `.env` by default; set
+`DOTENV_CONFIG_PATH=.env.local` to use the Next.js local configuration.
 
-## Roles (Default HumanOS Setup)
+```bash
+DOTENV_CONFIG_PATH=.env.local npx tsx scripts/archive-import.ts /path/to/synthetic-export.json "Demo archive" dry
+```
 
-HumanOS ships with three roles by default:
+`ARCHIVE_IMPORT_ADMIN_USER_ID` identifies an existing administrator. Replace `dry`
+with `import` only after inspecting the preview. The export CLI prints sensitive
+archive data to stdout; never attach real output to public issues or CI logs.
 
-- `Admin` (workspace owner/operator)
-- `Member (adult)` (standard user)
-- `Child (minor)` (optional minor safety mode)
+## Verification And Deployment
 
-This keeps the platform broadly useful for private communities while also supporting family and youth-safe use cases.
+Run `npm run lint`, `npm run typecheck`, and `npm run build`. Stop development before
+building because both write `.next`. Use `npm run start` for the production build.
+Run `supabase/tests/run.sh` to apply every migration to a throwaway local PostgreSQL
+and run the rollback-only access tests (needs `initdb`, `pg_ctl` and `psql`); see CONTRIBUTING. Test Auth email,
+Storage, Realtime, and phone flows against a separate Supabase project; compilation
+and local SQL tests cannot verify these hosted services.
 
-### Current role behavior (defaults)
+For Vercel, import your own repo, configure environment variables, apply forward
+migrations, configure production Auth URLs/SMTP, then deploy. No hosted deployment,
+credentials, or paid account IDs are included in the runtime source.
 
-- `Admin`
-  - Can invite users
-  - Can manage member roles
-  - Can access admin settings (including billing estimate settings)
-- `Member (adult)`
-  - Standard access to shared/private content based on ownership + sharing
-  - Can use AI chat and image generation (when configured)
-- `Child (minor)`
-  - Uses child-safe AI guardrails in AI chat
-  - AI model selection is intentionally limited to Claude (UI + server) for consistency
-  - Cannot invite users or manage users
-  - Can still use image generation and core collaboration features
+## Maintainer And License
 
-You can customize this role model (or remove the minor role entirely) to match your organization or community.
-
-## About Risk Averse Tech
-
-HumanOS is maintained by Risk Averse Tech as an open foundation for private community and collaboration platforms. The public repo is intended to be a practical starting point for self-hosters and teams, while Risk Averse Tech can provide custom setup, branding, integrations, and bespoke feature development for organizations that want a tailored version without handling all the engineering work internally.
-
-This project was developed with AI-assisted engineering support from OpenAI Codex and Claude.
-
-## Customization & Support
-
-If you want a private, branded, production-ready version of HumanOS without doing all the engineering work yourself, Risk Averse Tech offers customization and implementation support.
-
-Examples:
-
-- deployment and infrastructure setup
-- branding / UI customization
-- feature additions and workflow changes
-- API integrations and automations
-- ongoing maintenance and support
-
-Learn more: [Risk Averse Tech](https://www.riskaversetechnology.company/)
-
-## License
-
-MIT (see `LICENSE`)
+Maintained by [Risk Averse Tech](https://www.riskaversetechnology.company/), with
+custom setup and integration support available. Developed with AI-assisted
+engineering support. MIT; see [LICENSE](LICENSE).

@@ -3,6 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { logActivityEvent } from '@/lib/activity/events'
+import {
+  buildTagsWithMetadata,
+  extractMetadataFromTags,
+  extractWikiLinksFromHtml,
+  isReservedTag,
+  normalizeLinkToken,
+} from './metadata'
 
 export type NoteRow = {
   id: string
@@ -16,12 +23,26 @@ export type NoteRow = {
   updated_at: string
 }
 
-/** Fetch all notes the current user can see (own + shared) */
-export async function getNotes(options?: {
+export type NoteFilters = {
   folder?: string | null
   tag?: string | null
   search?: string | null
-}) {
+  topic?: string | null
+  status?: string | null
+  person?: string | null
+  dateFrom?: string | null
+  dateTo?: string | null
+}
+
+export type NoteRelationRow = {
+  id: string
+  title: string
+  owner_id: string
+  updated_at: string
+}
+
+/** Fetch all notes the current user can see (own + shared) */
+export async function getNotes(options?: NoteFilters) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return []
@@ -39,6 +60,18 @@ export async function getNotes(options?: {
     query = query.contains('tags', [options.tag])
   }
 
+  if (options?.topic) {
+    query = query.contains('tags', [`topic:${options.topic}`])
+  }
+
+  if (options?.status) {
+    query = query.contains('tags', [`status:${options.status}`])
+  }
+
+  if (options?.person) {
+    query = query.contains('tags', [`person:${options.person}`])
+  }
+
   if (options?.search) {
     query = query.textSearch('search_vector', options.search, {
       type: 'websearch',
@@ -52,7 +85,22 @@ export async function getNotes(options?: {
     return []
   }
 
-  return (data ?? []) as NoteRow[]
+  let notes = (data ?? []) as NoteRow[]
+  if (options?.dateFrom || options?.dateTo) {
+    const min = options.dateFrom ? new Date(`${options.dateFrom}T00:00:00`) : null
+    const max = options.dateTo ? new Date(`${options.dateTo}T23:59:59`) : null
+    notes = notes.filter((note) => {
+      const metadata = extractMetadataFromTags(note.tags)
+      if (!metadata.date) return false
+      const value = new Date(`${metadata.date}T12:00:00`)
+      if (Number.isNaN(value.getTime())) return false
+      if (min && value < min) return false
+      if (max && value > max) return false
+      return true
+    })
+  }
+
+  return notes
 }
 
 /** Get a single note by ID */
@@ -76,10 +124,22 @@ export async function createNote(input: {
   folder_path?: string | null
   is_shared?: boolean
   tags?: string[]
+  topic?: string
+  status?: string
+  people?: string[]
+  date?: string
 }): Promise<string | null> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
+
+  const tagsWithMetadata = buildTagsWithMetadata({
+    visibleTags: input.tags ?? [],
+    topic: input.topic,
+    status: input.status,
+    people: input.people,
+    date: input.date,
+  })
 
   const { data, error } = await supabase
     .from('notes')
@@ -89,7 +149,7 @@ export async function createNote(input: {
       content: input.content ?? '',
       folder_path: input.folder_path ?? null,
       is_shared: input.is_shared ?? true,
-      tags: input.tags ?? [],
+      tags: tagsWithMetadata,
     })
     .select('id')
     .single()
@@ -121,6 +181,10 @@ export async function updateNote(
     folder_path?: string | null
     is_shared?: boolean
     tags?: string[]
+    topic?: string
+    status?: string
+    people?: string[]
+    date?: string
   },
   options?: {
     logEvent?: boolean
@@ -131,9 +195,37 @@ export async function updateNote(
     data: { user },
   } = await supabase.auth.getUser()
 
+  const finalUpdates: Record<string, unknown> = { ...updates }
+  if (
+    Object.prototype.hasOwnProperty.call(updates, 'tags') ||
+    Object.prototype.hasOwnProperty.call(updates, 'topic') ||
+    Object.prototype.hasOwnProperty.call(updates, 'status') ||
+    Object.prototype.hasOwnProperty.call(updates, 'people') ||
+    Object.prototype.hasOwnProperty.call(updates, 'date')
+  ) {
+    const { data: current } = await supabase
+      .from('notes')
+      .select('tags')
+      .eq('id', id)
+      .single()
+
+    const currentMetadata = extractMetadataFromTags(current?.tags ?? [])
+    finalUpdates.tags = buildTagsWithMetadata({
+      visibleTags: updates.tags ?? (current?.tags ?? []).filter((tag) => !isReservedTag(tag)),
+      topic: updates.topic ?? currentMetadata.topic,
+      status: updates.status ?? currentMetadata.status,
+      people: updates.people ?? currentMetadata.people,
+      date: updates.date ?? currentMetadata.date,
+    })
+    delete finalUpdates.topic
+    delete finalUpdates.status
+    delete finalUpdates.people
+    delete finalUpdates.date
+  }
+
   const { error } = await supabase
     .from('notes')
-    .update(updates)
+    .update(finalUpdates)
     .eq('id', id)
 
   if (error) {
@@ -284,6 +376,98 @@ export async function getNoteTags(): Promise<string[]> {
 
   if (!data) return []
 
-  const allTags = data.flatMap((n) => n.tags ?? [])
+  const allTags = data.flatMap((n) => n.tags ?? []).filter((tag) => !isReservedTag(tag))
   return Array.from(new Set(allTags)).sort()
+}
+
+export async function getNoteTopics(): Promise<string[]> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return []
+  const { data } = await supabase.from('notes').select('tags')
+  if (!data) return []
+  const topics = data
+    .flatMap((n) => n.tags ?? [])
+    .filter((tag) => tag.toLowerCase().startsWith('topic:'))
+    .map((tag) => tag.slice(6).trim())
+    .filter(Boolean)
+  return Array.from(new Set(topics)).sort()
+}
+
+export async function getNoteStatuses(): Promise<string[]> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return []
+  const { data } = await supabase.from('notes').select('tags')
+  if (!data) return []
+  const values = data
+    .flatMap((n) => n.tags ?? [])
+    .filter((tag) => tag.toLowerCase().startsWith('status:'))
+    .map((tag) => tag.slice(7).trim())
+    .filter(Boolean)
+  return Array.from(new Set(values)).sort()
+}
+
+export async function getNotePeople(): Promise<string[]> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return []
+  const { data } = await supabase.from('notes').select('tags')
+  if (!data) return []
+  const values = data
+    .flatMap((n) => n.tags ?? [])
+    .filter((tag) => tag.toLowerCase().startsWith('person:'))
+    .map((tag) => tag.slice(7).trim())
+    .filter(Boolean)
+  return Array.from(new Set(values)).sort()
+}
+
+export async function getNoteRelations(noteId: string): Promise<{ linked: NoteRelationRow[]; backlinks: NoteRelationRow[] }> {
+  const supabase = await createClient()
+  const note = await getNote(noteId)
+  if (!note) return { linked: [], backlinks: [] }
+
+  const { data } = await supabase
+    .from('notes')
+    .select('id, title, owner_id, content, updated_at')
+
+  const notes = (data ?? []) as Array<NoteRelationRow & { content: string | null }>
+  const titleById = new Map(notes.map((n) => [n.id, n.title]))
+  const idByNormalizedTitle = new Map<string, string>()
+  for (const n of notes) idByNormalizedTitle.set(normalizeLinkToken(n.title), n.id)
+
+  const linkedIds = new Set<string>()
+  for (const token of extractWikiLinksFromHtml(note.content)) {
+    if (titleById.has(token)) {
+      linkedIds.add(token)
+      continue
+    }
+    const byTitle = idByNormalizedTitle.get(normalizeLinkToken(token))
+    if (byTitle) linkedIds.add(byTitle)
+  }
+
+  const targetTokens = new Set([normalizeLinkToken(note.title), normalizeLinkToken(note.id)])
+  const backlinks = notes
+    .filter((candidate) => candidate.id !== note.id)
+    .filter((candidate) => {
+      const links = extractWikiLinksFromHtml(candidate.content)
+      return links.some((link) => targetTokens.has(normalizeLinkToken(link)))
+    })
+    .map((candidate) => ({
+      id: candidate.id,
+      title: candidate.title,
+      owner_id: candidate.owner_id,
+      updated_at: candidate.updated_at,
+    }))
+
+  const linked = notes
+    .filter((candidate) => linkedIds.has(candidate.id) && candidate.id !== note.id)
+    .map((candidate) => ({
+      id: candidate.id,
+      title: candidate.title,
+      owner_id: candidate.owner_id,
+      updated_at: candidate.updated_at,
+    }))
+
+  return { linked, backlinks }
 }

@@ -58,11 +58,20 @@ export async function updateSession(request: NextRequest) {
 
   // Role-based route gating for authenticated users
   if (user) {
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('role')
       .eq('user_id', user.id)
-      .single()
+      .maybeSingle()
+
+    // Invite-only guard: authenticated users must have a profile before accessing app routes.
+    if ((!profile || profileError) && !isPublicRoute) {
+      await supabase.auth.signOut()
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('error', 'invite_required')
+      return NextResponse.redirect(url)
+    }
 
     if (profile) {
       // Set role in response header so server components can read it

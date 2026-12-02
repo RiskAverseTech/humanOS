@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security issue (private)
-    url: https://www.riskaversetechnology.company/
-    about: Please report security issues privately using the contact details on the Risk Averse Tech site.
+    url: https://github.com/RiskAverseTech/humanOS/security/advisories/new
+    about: Please report security issues privately through this repository's Security tab, not in a public issue.

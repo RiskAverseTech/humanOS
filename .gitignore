@@ -34,6 +34,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Supabase CLI local state (project refs and cached metadata are not source)
+supabase/.temp/
+supabase/.branches/
+
 # local Next.js crash-recovery folders
 .next-corrupt-*/
 .next-devreset-*/

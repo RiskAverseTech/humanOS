@@ -1,11 +1,11 @@
 import { getProfile } from '@/lib/supabase/profile'
-import { getAppBillingSettings, getFamilyMembers, getPendingInvitations } from './actions'
+import { getAppBillingSettings, getHumanMembers, getPendingInvitations } from './actions'
 import { SettingsClient } from './settings-client'
 
 export default async function SettingsPage() {
   const profile = await getProfile()
   const [members, invitations, billingSettings] = await Promise.all([
-    getFamilyMembers(),
+    getHumanMembers(),
     getPendingInvitations(),
     getAppBillingSettings(),
   ])

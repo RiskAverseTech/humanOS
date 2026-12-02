@@ -4,11 +4,23 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Profile } from '@/lib/supabase/profile'
 import type { NotificationCategory } from '@/lib/supabase/types'
+import { optimizeImageUpload } from '@/lib/media/client-image'
+import { NAV_ORDER_OPTIONS, type NavOrderId, normalizeNavOrder, readNavOrder, writeNavOrder } from '@/lib/navigation/nav-order'
+import {
+  clearAppBadge,
+  isAppBadgeEnabled,
+  resyncAppBadge,
+  setAppBadgeEnabled,
+  supportsAppBadge,
+} from '@/lib/pwa/app-badge'
 import { createClient as createBrowserSupabaseClient } from '@/lib/supabase/client'
 import {
   updateProfile,
+  updatePlatformName,
+  updateChildPolicy,
   updatePassword,
   updateAppBillingSettings,
+  updateMemberProfile,
   updateUserRole,
   revokeInvitation,
   type AppBillingSettingsRow,
@@ -21,7 +33,7 @@ const NOTIFICATION_CATEGORY_OPTIONS: Array<{ id: NotificationCategory; label: st
   { id: 'todos', label: 'To Dos' },
   { id: 'human_chat', label: 'Human Chat' },
   { id: 'ai_chat', label: 'AI Chat' },
-  { id: 'images', label: 'Images' },
+  { id: 'images', label: 'Media' },
 ]
 
 const TIMEZONE_OPTIONS = [
@@ -36,6 +48,14 @@ const TIMEZONE_OPTIONS = [
 ] as const
 
 const DEFAULT_CUSTOM_BG_COLOR = '#f3f7ff'
+const DEFAULT_PROFILE_ACCENT = '#5865f2'
+
+function parseProfileList(value: string) {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
 
 type SettingsClientProps = {
   profile: Profile
@@ -45,6 +65,13 @@ type SettingsClientProps = {
     display_name: string
     role: string
     avatar_url: string | null
+    profile_handle: string | null
+    profile_status: string | null
+    profile_bio: string | null
+    profile_banner_url: string | null
+    profile_accent_color: string | null
+    profile_badges: string[] | null
+    favorite_games: string[] | null
     created_at: string
   }>
   invitations: Array<{
@@ -67,15 +94,67 @@ export function SettingsClient({ profile, members, invitations, billingSettings 
       <ProfileSection profile={profile} />
       <PasswordSection />
       {profile.role === 'admin' && billingSettings && <BillingEstimateSection initialSettings={billingSettings} />}
+      {profile.role === 'admin' && billingSettings && <ChildPolicySection initialSettings={billingSettings} />}
 
       {profile.role === 'admin' && (
         <>
-          <FamilyMembersSection members={members} currentUserId={profile.user_id} />
+          <HumanMembersSection members={members} currentUserId={profile.user_id} />
           <InviteSection />
           <PendingInvitesSection invitations={invitations} onRefresh={() => router.refresh()} />
         </>
       )}
     </div>
+  )
+}
+
+function ChildPolicySection({ initialSettings }: { initialSettings: AppBillingSettingsRow }) {
+  const router = useRouter()
+  const [allChatModels, setAllChatModels] = useState(Boolean(initialSettings.child_all_chat_models))
+  const [mediaGeneration, setMediaGeneration] = useState(Boolean(initialSettings.child_media_generation))
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setMessage('')
+    const result = await updateChildPolicy({
+      child_all_chat_models: allChatModels,
+      child_media_generation: mediaGeneration,
+    })
+    setMessage(result.success ? 'Child account settings updated!' : result.error || 'Failed')
+    setSaving(false)
+    if (result.success) router.refresh()
+  }
+
+  return (
+    <section className={styles.section}>
+      <h2 className={styles.sectionTitle}>Child Accounts</h2>
+      <p className={styles.sectionHint}>
+        Members with the Child role get one text model (Claude) and no image or video generation unless you turn
+        these on. The limits are enforced on the server. Safety instructions are added to every model for child
+        accounts, but no instruction guarantees child-safe output, so review each provider&apos;s moderation before
+        widening access.
+      </p>
+      <form onSubmit={handleSave}>
+        <label className={styles.checkboxRow}>
+          <input type="checkbox" checked={allChatModels} onChange={(e) => setAllChatModels(e.target.checked)} />
+          <span>Let child accounts choose any chat model</span>
+        </label>
+        <label className={styles.checkboxRow}>
+          <input type="checkbox" checked={mediaGeneration} onChange={(e) => setMediaGeneration(e.target.checked)} />
+          <span>Let child accounts generate images and video</span>
+        </label>
+        <div className={styles.field}>
+          <button type="submit" className={styles.primaryBtn} disabled={saving}>
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+          {message && (
+            <span className={message.includes('updated') ? styles.successText : styles.errorText}>{message}</span>
+          )}
+        </div>
+      </form>
+    </section>
   )
 }
 
@@ -164,23 +243,45 @@ function BillingField({
 function ProfileSection({ profile }: { profile: Profile }) {
   const router = useRouter()
   const [displayName, setDisplayName] = useState(profile.display_name)
+  const [profileHandle, setProfileHandle] = useState(profile.profile_handle ?? '')
+  const [profileStatus, setProfileStatus] = useState(profile.profile_status ?? '')
+  const [profileBio, setProfileBio] = useState(profile.profile_bio ?? '')
+  const [profileAccentColor, setProfileAccentColor] = useState(profile.profile_accent_color ?? DEFAULT_PROFILE_ACCENT)
+  const [profileBadgesText, setProfileBadgesText] = useState((profile.profile_badges ?? []).join(', '))
+  const [favoriteGamesText, setFavoriteGamesText] = useState((profile.favorite_games ?? []).join(', '))
   const [themePreference, setThemePreference] = useState(profile.theme_preference)
   const [timezonePreference, setTimezonePreference] = useState(profile.timezone_preference || 'America/New_York')
-  const [customBackgroundEnabled, setCustomBackgroundEnabled] = useState(false)
-  const [customBackgroundColor, setCustomBackgroundColor] = useState(DEFAULT_CUSTOM_BG_COLOR)
+  const [customBackgroundEnabled, setCustomBackgroundEnabled] = useState(Boolean(profile.custom_bg_enabled))
+  const [customBackgroundColor, setCustomBackgroundColor] = useState(
+    normalizeHexColor(profile.custom_bg_color || '') || DEFAULT_CUSTOM_BG_COLOR
+  )
   const [notificationsEnabled, setNotificationsEnabled] = useState(profile.notifications_enabled ?? true)
   const [notificationCategories, setNotificationCategories] = useState<NotificationCategory[]>(
     profile.notification_categories?.length
       ? profile.notification_categories
       : NOTIFICATION_CATEGORY_OPTIONS.map((o) => o.id)
   )
+  const [appBadgeAvailable, setAppBadgeAvailable] = useState(false)
+  const [appBadgePermission, setAppBadgePermission] = useState<NotificationPermission | 'unsupported'>('unsupported')
+  const [appBadgeEnabled, setAppBadgeEnabledState] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [platformName, setPlatformName] = useState('HumanOS')
+  const [platformNameSaving, setPlatformNameSaving] = useState(false)
+  const [platformNameMessage, setPlatformNameMessage] = useState('')
   const [avatarUploading, setAvatarUploading] = useState(false)
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null)
   const [avatarMessage, setAvatarMessage] = useState('')
   const [selectedAvatarName, setSelectedAvatarName] = useState<string | null>(null)
+  const [avatarChoices, setAvatarChoices] = useState<Array<{ path: string; url: string }>>([])
+  const [avatarChoicesLoading, setAvatarChoicesLoading] = useState(false)
+  const [bannerUploading, setBannerUploading] = useState(false)
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null)
+  const [bannerMessage, setBannerMessage] = useState('')
+  const [selectedBannerName, setSelectedBannerName] = useState<string | null>(null)
+  const [navOrder, setNavOrder] = useState<NavOrderId[]>(() => NAV_ORDER_OPTIONS.map((o) => o.id))
   const avatarInputRef = useRef<HTMLInputElement>(null)
+  const bannerInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -220,6 +321,86 @@ function ProfileSection({ profile }: { profile: Profile }) {
   }, [profile.avatar_url])
 
   useEffect(() => {
+    let cancelled = false
+
+    async function loadBannerPreview() {
+      if (!profile.profile_banner_url) {
+        setBannerPreviewUrl(null)
+        return
+      }
+
+      if (/^https?:\/\//i.test(profile.profile_banner_url)) {
+        setBannerPreviewUrl(profile.profile_banner_url)
+        return
+      }
+
+      const supabase = createBrowserSupabaseClient()
+      const { data, error } = await supabase.storage
+        .from('avatars')
+        .createSignedUrl(profile.profile_banner_url, 3600)
+
+      if (cancelled) return
+
+      if (error) {
+        setBannerPreviewUrl(null)
+        setBannerMessage('Saved banner exists, but preview could not be loaded.')
+        return
+      }
+
+      setBannerPreviewUrl(data.signedUrl)
+    }
+
+    void loadBannerPreview()
+
+    return () => {
+      cancelled = true
+    }
+  }, [profile.profile_banner_url])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadAvatarChoices() {
+      setAvatarChoicesLoading(true)
+      try {
+        const supabase = createBrowserSupabaseClient()
+        const { data, error } = await supabase.storage
+          .from('avatars')
+          .list(profile.user_id, {
+            limit: 24,
+            sortBy: { column: 'name', order: 'desc' },
+          })
+
+        if (cancelled) return
+        if (error || !data) {
+          setAvatarChoices([])
+          return
+        }
+
+        const paths = data
+          .filter((item) => item.name && !item.name.endsWith('/'))
+          .map((item) => `${profile.user_id}/${item.name}`)
+
+        const next: Array<{ path: string; url: string }> = []
+        for (const path of paths) {
+          const { data: signed } = await supabase.storage.from('avatars').createSignedUrl(path, 3600)
+          if (signed?.signedUrl) next.push({ path, url: signed.signedUrl })
+        }
+        if (!cancelled) setAvatarChoices(next)
+      } catch {
+        if (!cancelled) setAvatarChoices([])
+      } finally {
+        if (!cancelled) setAvatarChoicesLoading(false)
+      }
+    }
+
+    void loadAvatarChoices()
+    return () => {
+      cancelled = true
+    }
+  }, [profile.user_id, profile.avatar_url])
+
+  useEffect(() => {
     setTimezonePreference(profile.timezone_preference || 'America/New_York')
     setNotificationsEnabled(profile.notifications_enabled ?? true)
     setNotificationCategories(
@@ -230,13 +411,39 @@ function ProfileSection({ profile }: { profile: Profile }) {
   }, [profile.notifications_enabled, profile.notification_categories])
 
   useEffect(() => {
+    const available = supportsAppBadge() && 'Notification' in window
+    setAppBadgeAvailable(available)
+    setAppBadgePermission(available ? Notification.permission : 'unsupported')
+    setAppBadgeEnabledState(available && Notification.permission === 'granted' && isAppBadgeEnabled())
+  }, [])
+
+  useEffect(() => {
     try {
-      setCustomBackgroundEnabled(window.localStorage.getItem('famos_custom_bg_enabled') === 'true')
-      setCustomBackgroundColor(window.localStorage.getItem('famos_custom_bg_color') || DEFAULT_CUSTOM_BG_COLOR)
+      setNavOrder(profile.nav_order?.length ? normalizeNavOrder(profile.nav_order) : readNavOrder())
     } catch {
-      setCustomBackgroundEnabled(false)
-      setCustomBackgroundColor(DEFAULT_CUSTOM_BG_COLOR)
+      setNavOrder(profile.nav_order?.length ? normalizeNavOrder(profile.nav_order) : NAV_ORDER_OPTIONS.map((o) => o.id))
     }
+  }, [profile.nav_order])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadPlatformName() {
+      try {
+        const supabase = createBrowserSupabaseClient()
+        const { data } = await supabase
+          .from('app_settings')
+          .select('platform_name')
+          .eq('id', true)
+          .maybeSingle()
+        if (!cancelled && data?.platform_name) {
+          setPlatformName(data.platform_name)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    void loadPlatformName()
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
@@ -250,19 +457,38 @@ function ProfileSection({ profile }: { profile: Profile }) {
 
     const result = await updateProfile({
       display_name: displayName,
+      profile_handle: profileHandle,
+      profile_status: profileStatus,
+      profile_bio: profileBio,
+      profile_accent_color: profileAccentColor,
+      profile_badges: parseProfileList(profileBadgesText),
+      favorite_games: parseProfileList(favoriteGamesText),
       theme_preference: themePreference,
       timezone_preference: timezonePreference,
       notifications_enabled: notificationsEnabled,
       notification_categories: notificationCategories,
+      nav_order: navOrder,
+      custom_bg_enabled: customBackgroundEnabled,
+      custom_bg_color: normalizeHexColor(customBackgroundColor) ?? DEFAULT_CUSTOM_BG_COLOR,
     })
     try {
-      window.localStorage.setItem('famos_custom_bg_enabled', String(customBackgroundEnabled))
-      window.localStorage.setItem('famos_custom_bg_color', customBackgroundColor)
+      // The profile is the record now; this only stops the one-time import of an older local value.
+      window.localStorage.setItem('humanos_custom_bg_synced', '1')
+      writeNavOrder(navOrder)
     } catch {
       // ignore localStorage issues
     }
     setMessage(result.success ? 'Profile updated!' : result.error || 'Failed')
     setSaving(false)
+  }
+
+  async function handleSavePlatformName() {
+    setPlatformNameSaving(true)
+    setPlatformNameMessage('')
+    const result = await updatePlatformName(platformName)
+    setPlatformNameMessage(result.success ? 'Platform name updated!' : result.error || 'Failed')
+    setPlatformNameSaving(false)
+    if (result.success) router.refresh()
   }
 
   function toggleNotificationCategory(category: NotificationCategory) {
@@ -274,6 +500,48 @@ function ProfileSection({ profile }: { profile: Profile }) {
       }
       return [...prev, category]
     })
+  }
+
+  async function toggleAppBadge() {
+    if (!appBadgeAvailable) return
+
+    if (appBadgeEnabled) {
+      setAppBadgeEnabled(false)
+      setAppBadgeEnabledState(false)
+      await clearAppBadge()
+      return
+    }
+
+    let permission = Notification.permission
+    if (permission === 'default') {
+      permission = await Notification.requestPermission()
+      setAppBadgePermission(permission)
+    }
+    if (permission !== 'granted') return
+
+    setAppBadgeEnabled(true)
+    setAppBadgeEnabledState(true)
+    await resyncAppBadge()
+  }
+
+  function moveNavItem(id: NavOrderId, direction: -1 | 1) {
+    setNavOrder((prev) => {
+      const index = prev.indexOf(id)
+      if (index === -1) return prev
+      const nextIndex = index + direction
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev
+      const next = [...prev]
+      const [item] = next.splice(index, 1)
+      next.splice(nextIndex, 0, item)
+      writeNavOrder(next)
+      return next
+    })
+  }
+
+  function resetNavOrder() {
+    const next = NAV_ORDER_OPTIONS.map((o) => o.id)
+    setNavOrder(next)
+    writeNavOrder(next)
   }
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -296,14 +564,18 @@ function ProfileSection({ profile }: { profile: Profile }) {
     setSelectedAvatarName(file.name)
 
     try {
+      const optimized = await optimizeImageUpload(file, {
+        maxWidth: 512,
+        maxHeight: 512,
+        quality: 0.82,
+      })
       const supabase = createBrowserSupabaseClient()
-      const previousPath = profile.avatar_url
-      const extension = file.name.split('.').pop()?.toLowerCase() || 'png'
+      const extension = optimized.name.split('.').pop()?.toLowerCase() || 'png'
       const storagePath = `${profile.user_id}/${Date.now()}.${extension}`
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(storagePath, file, {
+        .upload(storagePath, optimized, {
           cacheControl: '3600',
           upsert: true,
         })
@@ -321,10 +593,6 @@ function ProfileSection({ profile }: { profile: Profile }) {
         .from('avatars')
         .createSignedUrl(storagePath, 3600)
 
-      if (previousPath && !/^https?:\/\//i.test(previousPath) && previousPath !== storagePath) {
-        await supabase.storage.from('avatars').remove([previousPath])
-      }
-
       setAvatarPreviewUrl(data?.signedUrl ?? null)
       setAvatarMessage('Profile photo updated!')
       router.refresh()
@@ -340,16 +608,9 @@ function ProfileSection({ profile }: { profile: Profile }) {
     setAvatarMessage('')
 
     try {
-      const supabase = createBrowserSupabaseClient()
-      const currentPath = profile.avatar_url
-
       const result = await updateProfile({ avatar_url: null })
       if (!result.success) {
         throw new Error(result.error || 'Failed to remove avatar')
-      }
-
-      if (currentPath && !/^https?:\/\//i.test(currentPath)) {
-        await supabase.storage.from('avatars').remove([currentPath])
       }
 
       setAvatarPreviewUrl(null)
@@ -360,6 +621,107 @@ function ProfileSection({ profile }: { profile: Profile }) {
       setAvatarMessage(error instanceof Error ? error.message : 'Failed to remove avatar')
     } finally {
       setAvatarUploading(false)
+    }
+  }
+
+  async function handleSelectPreviousAvatar(path: string) {
+    if (avatarUploading) return
+    setAvatarUploading(true)
+    setAvatarMessage('')
+    try {
+      const result = await updateProfile({ avatar_url: path })
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to set profile photo')
+      }
+      const supabase = createBrowserSupabaseClient()
+      const { data } = await supabase.storage.from('avatars').createSignedUrl(path, 3600)
+      setAvatarPreviewUrl(data?.signedUrl ?? null)
+      setAvatarMessage('Profile photo updated!')
+      router.refresh()
+    } catch (error) {
+      setAvatarMessage(error instanceof Error ? error.message : 'Failed to set profile photo')
+    } finally {
+      setAvatarUploading(false)
+    }
+  }
+
+  async function handleBannerChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.currentTarget.value = ''
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setBannerMessage('Please choose an image file.')
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setBannerMessage('Banner must be 5MB or smaller.')
+      return
+    }
+
+    setBannerUploading(true)
+    setBannerMessage('')
+    setSelectedBannerName(file.name)
+
+    try {
+      const optimized = await optimizeImageUpload(file, {
+        maxWidth: 1600,
+        maxHeight: 640,
+        quality: 0.84,
+      })
+      const supabase = createBrowserSupabaseClient()
+      const extension = optimized.name.split('.').pop()?.toLowerCase() || 'png'
+      const storagePath = `${profile.user_id}/banners/${Date.now()}.${extension}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(storagePath, optimized, {
+          cacheControl: '3600',
+          upsert: true,
+        })
+
+      if (uploadError) {
+        throw new Error(uploadError.message)
+      }
+
+      const result = await updateProfile({ profile_banner_url: storagePath })
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to save banner')
+      }
+
+      const { data } = await supabase.storage
+        .from('avatars')
+        .createSignedUrl(storagePath, 3600)
+
+      setBannerPreviewUrl(data?.signedUrl ?? null)
+      setBannerMessage('Profile banner updated!')
+      router.refresh()
+    } catch (error) {
+      setBannerMessage(error instanceof Error ? error.message : 'Failed to upload banner')
+    } finally {
+      setBannerUploading(false)
+    }
+  }
+
+  async function handleRemoveBanner() {
+    setBannerUploading(true)
+    setBannerMessage('')
+
+    try {
+      const result = await updateProfile({ profile_banner_url: null })
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to remove banner')
+      }
+
+      setBannerPreviewUrl(null)
+      setBannerMessage('Profile banner removed.')
+      setSelectedBannerName(null)
+      router.refresh()
+    } catch (error) {
+      setBannerMessage(error instanceof Error ? error.message : 'Failed to remove banner')
+    } finally {
+      setBannerUploading(false)
     }
   }
 
@@ -418,7 +780,111 @@ function ProfileSection({ profile }: { profile: Profile }) {
                 </span>
               )}
             </div>
+            <div className={styles.avatarHistory}>
+              <span className={styles.label}>Previous Photos</span>
+              {avatarChoicesLoading ? (
+                <p className={styles.fileHint}>Loading previous photos...</p>
+              ) : avatarChoices.length === 0 ? (
+                <p className={styles.fileHint}>Your previous profile photos will appear here.</p>
+              ) : (
+                <div className={styles.avatarHistoryGrid}>
+                  {avatarChoices.map((choice) => {
+                    const isCurrent = !!profile.avatar_url && profile.avatar_url === choice.path
+                    return (
+                      <button
+                        key={choice.path}
+                        type="button"
+                        className={`${styles.avatarHistoryItem} ${isCurrent ? styles.avatarHistoryItemActive : ''}`}
+                        onClick={() => void handleSelectPreviousAvatar(choice.path)}
+                        disabled={avatarUploading || isCurrent}
+                        title={isCurrent ? 'Current profile photo' : 'Set as profile photo'}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={choice.url} alt="" className={styles.avatarHistoryThumb} loading="lazy" decoding="async" />
+                        <span className={styles.avatarHistoryLabel}>{isCurrent ? 'Current' : 'Use'}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
+        </div>
+        <div className={styles.bannerPanel}>
+          <div
+            className={styles.bannerPreview}
+            style={{ backgroundColor: profileAccentColor || DEFAULT_PROFILE_ACCENT }}
+          >
+            {bannerPreviewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={bannerPreviewUrl} alt="" className={styles.bannerImage} />
+            ) : (
+              <span>Profile banner preview</span>
+            )}
+          </div>
+          <input
+            ref={bannerInputRef}
+            id="profile-banner-upload"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className={styles.fileInputHidden}
+            onChange={handleBannerChange}
+            disabled={bannerUploading}
+          />
+          <div className={styles.avatarUploadRow}>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => bannerInputRef.current?.click()}
+              disabled={bannerUploading}
+            >
+              {bannerUploading ? 'Uploading...' : 'Choose Banner'}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={handleRemoveBanner}
+              disabled={bannerUploading || !(bannerPreviewUrl || profile.profile_banner_url)}
+            >
+              {bannerUploading ? 'Working...' : 'Remove Banner'}
+            </button>
+            <span className={styles.fileHint}>{selectedBannerName ?? 'Wide images up to 5MB'}</span>
+          </div>
+          {bannerMessage && (
+            <span className={bannerMessage.includes('updated') || bannerMessage.includes('removed')
+              ? styles.successText
+              : styles.errorText}
+            >
+              {bannerMessage}
+            </span>
+          )}
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label}>Platform Name</label>
+          <div className={styles.inlineFields}>
+            <input
+              type="text"
+              className={styles.input}
+              value={platformName}
+              onChange={(e) => setPlatformName(e.target.value)}
+              maxLength={40}
+              placeholder="HumanOS"
+            />
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              disabled={platformNameSaving || !platformName.trim()}
+              onClick={() => void handleSavePlatformName()}
+            >
+              {platformNameSaving ? 'Saving...' : 'Update Name'}
+            </button>
+          </div>
+          <p className={styles.helperCopy}>Changes the top-left app name for everyone on the platform.</p>
+          {platformNameMessage && (
+            <span className={platformNameMessage.includes('updated') ? styles.successText : styles.errorText}>
+              {platformNameMessage}
+            </span>
+          )}
         </div>
         <div className={styles.field}>
           <label className={styles.label}>Display Name</label>
@@ -429,6 +895,73 @@ function ProfileSection({ profile }: { profile: Profile }) {
             onChange={(e) => setDisplayName(e.target.value)}
             required
           />
+        </div>
+        <div className={styles.inlineFields}>
+          <div className={styles.field}>
+            <label className={styles.label}>Handle</label>
+            <input
+              type="text"
+              className={styles.input}
+              value={profileHandle}
+              onChange={(e) => setProfileHandle(e.target.value)}
+              maxLength={32}
+              placeholder="member-handle"
+            />
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Accent Color</label>
+            <input
+              type="color"
+              className={styles.colorInput}
+              value={profileAccentColor}
+              onChange={(e) => setProfileAccentColor(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label}>Status</label>
+          <input
+            type="text"
+            className={styles.input}
+            value={profileStatus}
+            onChange={(e) => setProfileStatus(e.target.value)}
+            maxLength={80}
+            placeholder="Doing homework, gaming, chilling..."
+          />
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label}>About Me</label>
+          <textarea
+            className={styles.textarea}
+            value={profileBio}
+            onChange={(e) => setProfileBio(e.target.value)}
+            maxLength={280}
+            placeholder="A short private bio for your HumanOS profile card."
+          />
+        </div>
+        <div className={styles.inlineFields}>
+          <div className={styles.field}>
+            <label className={styles.label}>Badges / Interests</label>
+            <input
+              type="text"
+              className={styles.input}
+              value={profileBadgesText}
+              onChange={(e) => setProfileBadgesText(e.target.value)}
+              placeholder="Artist, Minecraft, Cat fan"
+            />
+            <p className={styles.helperCopy}>Comma-separated; private to HumanOS.</p>
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Favorite Games</label>
+            <input
+              type="text"
+              className={styles.input}
+              value={favoriteGamesText}
+              onChange={(e) => setFavoriteGamesText(e.target.value)}
+              placeholder="Roblox, Stardew, Zelda"
+            />
+            <p className={styles.helperCopy}>Comma-separated; shown on your profile card.</p>
+          </div>
         </div>
         <div className={styles.field}>
           <label className={styles.label}>Role</label>
@@ -501,6 +1034,49 @@ function ProfileSection({ profile }: { profile: Profile }) {
           </div>
         </div>
         <div className={styles.field}>
+          <label className={styles.label}>Navigation Order</label>
+          <div className={styles.noticePanel}>
+            <p className={styles.helperCopy}>Reorder the left sidebar items for this browser/device.</p>
+            <div className={styles.navOrderList}>
+              {navOrder.map((id, index) => {
+                const item = NAV_ORDER_OPTIONS.find((opt) => opt.id === id)
+                if (!item) return null
+                return (
+                  <div key={id} className={styles.navOrderItem}>
+                    <span className={styles.navOrderIndex}>{index + 1}</span>
+                    <span className={styles.navOrderLabel}>{item.label}</span>
+                    <div className={styles.navOrderActions}>
+                      <button
+                        type="button"
+                        className={styles.smallGhostBtn}
+                        onClick={() => moveNavItem(id, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move ${item.label} up`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.smallGhostBtn}
+                        onClick={() => moveNavItem(id, 1)}
+                        disabled={index === navOrder.length - 1}
+                        aria-label={`Move ${item.label} down`}
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className={styles.actions}>
+              <button type="button" className={styles.secondaryBtn} onClick={resetNavOrder}>
+                Reset Order
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className={styles.field}>
           <label className={styles.label}>Time Zone</label>
           <select
             className={styles.input}
@@ -541,6 +1117,22 @@ function ProfileSection({ profile }: { profile: Profile }) {
                 </label>
               ))}
             </div>
+            {appBadgeAvailable && (
+              <>
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    checked={appBadgeEnabled}
+                    disabled={appBadgePermission === 'denied'}
+                    onChange={() => { void toggleAppBadge() }}
+                  />
+                  <span>Show unread badge on app icon</span>
+                </label>
+                {appBadgePermission === 'denied' && (
+                  <p className={styles.helperCopy}>App icon badges are blocked in this device&apos;s notification settings.</p>
+                )}
+              </>
+            )}
             <p className={styles.helperCopy}>
               Default is all categories on. You can turn off any categories you do not want in the bell.
             </p>
@@ -616,6 +1208,8 @@ function mixRgb(
 function PasswordSection() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -647,26 +1241,48 @@ function PasswordSection() {
       <form onSubmit={handleSave} className={styles.form}>
         <div className={styles.field}>
           <label className={styles.label}>New Password</label>
-          <input
-            type="password"
-            className={styles.input}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 6 characters"
-            required
-            minLength={6}
-          />
+          <div className={styles.inlineInputWithButton}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              className={styles.input}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 6 characters"
+              required
+              minLength={6}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className={styles.inlineActionBtn}
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide new password' : 'Show new password'}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
         </div>
         <div className={styles.field}>
           <label className={styles.label}>Confirm Password</label>
-          <input
-            type="password"
-            className={styles.input}
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Confirm password"
-            required
-          />
+          <div className={styles.inlineInputWithButton}>
+            <input
+              type={showConfirm ? 'text' : 'password'}
+              className={styles.input}
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Confirm password"
+              required
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className={styles.inlineActionBtn}
+              onClick={() => setShowConfirm((v) => !v)}
+              aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+            >
+              {showConfirm ? 'Hide' : 'Show'}
+            </button>
+          </div>
         </div>
         <div className={styles.actions}>
           <button type="submit" className={styles.primaryBtn} disabled={saving}>
@@ -679,7 +1295,7 @@ function PasswordSection() {
   )
 }
 
-function FamilyMembersSection({
+function HumanMembersSection({
   members,
   currentUserId,
 }: {
@@ -687,10 +1303,67 @@ function FamilyMembersSection({
   currentUserId: string
 }) {
   const router = useRouter()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, {
+    display_name: string
+    profile_handle: string
+    profile_status: string
+    profile_bio: string
+    profile_accent_color: string
+    profile_badges: string
+    favorite_games: string
+  }>>({})
 
   async function handleRoleChange(profileId: string, newRole: 'admin' | 'partner' | 'child') {
     await updateUserRole(profileId, newRole)
     router.refresh()
+  }
+
+  function beginMemberEdit(member: SettingsClientProps['members'][number]) {
+    setEditingId(member.id)
+    setDrafts((prev) => ({
+      ...prev,
+      [member.id]: {
+        display_name: member.display_name,
+        profile_handle: member.profile_handle ?? '',
+        profile_status: member.profile_status ?? '',
+        profile_bio: member.profile_bio ?? '',
+        profile_accent_color: member.profile_accent_color ?? DEFAULT_PROFILE_ACCENT,
+        profile_badges: (member.profile_badges ?? []).join(', '),
+        favorite_games: (member.favorite_games ?? []).join(', '),
+      },
+    }))
+  }
+
+  function updateDraft(profileId: string, key: keyof (typeof drafts)[string], value: string) {
+    setDrafts((prev) => ({
+      ...prev,
+      [profileId]: {
+        ...prev[profileId],
+        [key]: value,
+      },
+    }))
+  }
+
+  async function handleSaveMemberProfile(profileId: string) {
+    const draft = drafts[profileId]
+    if (!draft) return
+    setSavingId(profileId)
+    const result = await updateMemberProfile(profileId, {
+      display_name: draft.display_name,
+      profile_handle: draft.profile_handle,
+      profile_status: draft.profile_status,
+      profile_bio: draft.profile_bio,
+      profile_accent_color: draft.profile_accent_color,
+      profile_badges: parseProfileList(draft.profile_badges),
+      favorite_games: parseProfileList(draft.favorite_games),
+    })
+    setSavingId(null)
+    if (result.success) {
+      setEditingId(null)
+      router.refresh()
+    }
   }
 
   return (
@@ -718,9 +1391,94 @@ function FamilyMembersSection({
                 }
               >
                 <option value="admin">Admin</option>
-                <option value="partner">Member</option>
+                <option value="partner">Partner</option>
                 <option value="child">Child</option>
               </select>
+            )}
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => editingId === member.id ? setEditingId(null) : beginMemberEdit(member)}
+            >
+              {editingId === member.id ? 'Close' : 'Edit Card'}
+            </button>
+            {editingId === member.id && drafts[member.id] && (
+              <div className={styles.memberProfileEditor}>
+                <div className={styles.inlineFields}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Display Name</label>
+                    <input
+                      className={styles.input}
+                      value={drafts[member.id].display_name}
+                      onChange={(e) => updateDraft(member.id, 'display_name', e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Handle</label>
+                    <input
+                      className={styles.input}
+                      value={drafts[member.id].profile_handle}
+                      maxLength={32}
+                      onChange={(e) => updateDraft(member.id, 'profile_handle', e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Accent</label>
+                    <input
+                      type="color"
+                      className={styles.colorInput}
+                      value={drafts[member.id].profile_accent_color}
+                      onChange={(e) => updateDraft(member.id, 'profile_accent_color', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Status</label>
+                  <input
+                    className={styles.input}
+                    value={drafts[member.id].profile_status}
+                    maxLength={80}
+                    onChange={(e) => updateDraft(member.id, 'profile_status', e.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>About</label>
+                  <textarea
+                    className={styles.textarea}
+                    value={drafts[member.id].profile_bio}
+                    maxLength={280}
+                    onChange={(e) => updateDraft(member.id, 'profile_bio', e.target.value)}
+                  />
+                </div>
+                <div className={styles.inlineFields}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Badges / Interests</label>
+                    <input
+                      className={styles.input}
+                      value={drafts[member.id].profile_badges}
+                      onChange={(e) => updateDraft(member.id, 'profile_badges', e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Favorite Games</label>
+                    <input
+                      className={styles.input}
+                      value={drafts[member.id].favorite_games}
+                      onChange={(e) => updateDraft(member.id, 'favorite_games', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    disabled={savingId === member.id}
+                    onClick={() => void handleSaveMemberProfile(member.id)}
+                  >
+                    {savingId === member.id ? 'Saving...' : 'Save Profile Card'}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         ))}
@@ -780,8 +1538,8 @@ function InviteSection() {
             value={role}
             onChange={(e) => setRole(e.target.value as 'partner' | 'child')}
           >
-            <option value="partner">Member (adult)</option>
-            <option value="child">Child (minor)</option>
+            <option value="partner">Partner (adult)</option>
+            <option value="child">Child</option>
           </select>
           <button type="submit" className={styles.primaryBtn} disabled={sending}>
             {sending ? 'Sending...' : 'Send Invite'}

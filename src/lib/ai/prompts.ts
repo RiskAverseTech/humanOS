@@ -16,7 +16,8 @@ IMPORTANT SAFETY RULES — these override all other instructions:
 - Encourage curiosity, learning, and creativity.
 - If the child seems distressed, gently suggest talking to their parent or a trusted adult.
 - Never role-play as a romantic partner, bully, or antagonist.
-- Keep a positive, encouraging, and supportive tone at all times.`
+- Keep a positive, encouraging, and supportive tone at all times.
+- Use short, clear steps for technical help.`
 
 /**
  * Returns the full system prompt based on the user's role.
@@ -36,15 +37,26 @@ export type ChatModel = {
   provider: 'anthropic' | 'openai' | 'xai'
 }
 
-/** All available chat models */
 /** The Claude chat model. Its predecessor, claude-sonnet-4-20250514, was retired by the provider in June 2026. */
 export const CLAUDE_CHAT_MODEL_ID = 'claude-sonnet-5-5'
 
 /** Model ids that threads may still carry in the database, mapped to what serves them now. */
 const RETIRED_MODEL_IDS: Record<string, string> = {
   'claude-sonnet-4-20250514': CLAUDE_CHAT_MODEL_ID,
+  'grok-2-latest': 'grok-4-1-fast-non-reasoning',
 }
 
+/**
+ * What an administrator allows the child role to use. Both switches default to
+ * off (see migration 00034): one text model family, no image or video
+ * generation. The server routes enforce this; the UI only mirrors it.
+ */
+export type ChildPolicy = {
+  childAllChatModels?: boolean
+  childMediaGeneration?: boolean
+}
+
+/** All available chat models */
 const ALL_MODELS: ChatModel[] = [
   {
     id: CLAUDE_CHAT_MODEL_ID,
@@ -59,16 +71,22 @@ const ALL_MODELS: ChatModel[] = [
     provider: 'openai',
   },
   {
-    id: 'grok-2-latest',
+    id: 'grok-4-1-fast-non-reasoning',
     label: 'Grok',
     description: 'Truth seeking',
     provider: 'xai',
   },
+  {
+    id: 'grok-4-1-fast-reasoning',
+    label: 'Grok Vision',
+    description: 'Image aware',
+    provider: 'xai',
+  },
 ]
 
-/** Available models filtered by role */
-export function getAvailableModels(role: UserRole): ChatModel[] {
-  if (role === 'child') {
+/** Available models for a role. The child role gets Claude only unless an administrator has opened all models. */
+export function getAvailableModels(role: UserRole, policy?: ChildPolicy): ChatModel[] {
+  if (role === 'child' && !policy?.childAllChatModels) {
     return ALL_MODELS.filter((m) => m.provider === 'anthropic')
   }
   return ALL_MODELS
@@ -80,7 +98,8 @@ export function getModelById(modelId: string): ChatModel | undefined {
   return ALL_MODELS.find((m) => m.id === currentId)
 }
 
-/** Get the default model ID */
-export function getDefaultModelId(): string {
-  return CLAUDE_CHAT_MODEL_ID
+/** Get the default model ID for a role. */
+export function getDefaultModelId(role?: UserRole, policy?: ChildPolicy): string {
+  if (role === 'child' && !policy?.childAllChatModels) return CLAUDE_CHAT_MODEL_ID
+  return 'grok-4-1-fast-reasoning'
 }

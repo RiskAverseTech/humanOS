@@ -1,12 +1,17 @@
 {
   "name": "humanos",
-  "version": "0.1.2",
+  "version": "2.0.0-rc.1",
   "private": true,
   "scripts": {
+    "clean": "rm -rf .next",
+    "prebuild": "bash scripts/guard-build-if-dev-running.sh",
     "dev": "next dev",
+    "dev:clean": "npm run clean && next dev",
     "build": "next build",
+    "build:clean": "npm run clean && next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
@@ -24,19 +29,23 @@
     "@tiptap/react": "^3.20.0",
     "@tiptap/starter-kit": "^3.20.0",
     "lowlight": "^3.3.0",
-    "next": "14.2.35",
+    "mammoth": "^1.13.0",
+    "next": "^16.4.6",
     "openai": "^6.23.0",
-    "react": "^18",
-    "react-dom": "^18"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "dotenv": "^17.3.1",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35",
-    "tsx": "^4.21.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

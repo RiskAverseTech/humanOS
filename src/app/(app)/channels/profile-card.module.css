@@ -1,0 +1,218 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 30);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.56);
+  cursor: pointer;
+}
+
+.modalShell {
+  position: relative;
+  z-index: 1;
+  width: min(420px, 100%);
+}
+
+.closeBtn {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(10, 10, 12, 0.72);
+  color: white;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.card {
+  --profile-accent: #5865f2;
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--color-surface) 94%, black);
+  border: 1px solid color-mix(in srgb, var(--profile-accent) 34%, var(--color-border));
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.45);
+  color: var(--color-text);
+}
+
+.banner {
+  height: 132px;
+  background:
+    radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.24), transparent 28%),
+    radial-gradient(circle at 82% 10%, color-mix(in srgb, var(--profile-accent) 75%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--profile-accent), color-mix(in srgb, var(--profile-accent) 40%, #08090c));
+}
+
+.bannerImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatarWrap {
+  position: absolute;
+  top: 86px;
+  left: 20px;
+}
+
+.avatar {
+  width: 92px;
+  height: 92px;
+  border-radius: 28px;
+  border: 6px solid color-mix(in srgb, var(--color-surface) 94%, black);
+  background: color-mix(in srgb, var(--profile-accent) 22%, var(--color-surface));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: white;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.avatarImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.presenceDot {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 4px solid color-mix(in srgb, var(--color-surface) 94%, black);
+  background: #74767d;
+}
+
+.presenceDotOnline {
+  background: #23a55a;
+}
+
+.body {
+  padding: 58px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nameRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.identity {
+  min-width: 0;
+}
+
+.identity h3 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.05;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.identity p {
+  margin: 5px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.roleBadge {
+  flex-shrink: 0;
+  display: inline-flex;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--profile-accent) 45%, var(--color-border));
+  color: color-mix(in srgb, var(--profile-accent) 84%, white);
+  background: color-mix(in srgb, var(--profile-accent) 14%, transparent);
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.statusText {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--profile-accent) 28%, var(--color-border));
+  background: color-mix(in srgb, var(--profile-accent) 10%, transparent);
+  padding: 10px 12px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.section h4 {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.section p {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.chips span {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    align-items: end;
+    padding: 0;
+  }
+
+  .modalShell {
+    width: 100%;
+  }
+
+  .card {
+    border-radius: 24px 24px 0 0;
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+}
